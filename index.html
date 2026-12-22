@@ -43,7 +43,13 @@ clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),rand=Math.random,
 S=z=>.52+.96*z,X=(l,z)=>225+l*66*S(z),H=z=>800*z*(.52+.48*z)
 const screenArea=document.querySelector('main'),pad=document.querySelector('#pad')
 const isTouch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
-let pixel,landscape=false
+let pixel,landscape=false,detail=0
+const mobileScale=[1.5,1.25,1]
+function fitPixels(width){
+ pixel=clamp(width*(window.devicePixelRatio||1)/450,1,isTouch?mobileScale[detail]:3)
+ const w=Math.round(450*pixel),h=Math.round(800*pixel)
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+}
 function resize(){
  const w=screenArea.clientWidth,h=screenArea.clientHeight
  if(!w||!h)return
@@ -60,10 +66,7 @@ function resize(){
  pad.style.height=padH+'px'
  pad.style.bottom=(bottom?Math.max(5,(spare/2+shift-padH)/2):h*.16)+'px'
  pad.style.setProperty('--pad-size',Math.min(side-28,145)+'px')
- pixel=clamp(width*(window.devicePixelRatio||1)/450,1,isTouch?2:3)
- if(cv.width!==Math.round(450*pixel)||cv.height!==Math.round(800*pixel)){
-  cv.width=Math.round(450*pixel);cv.height=Math.round(800*pixel)
- }
+ fitPixels(width)
  const nextLandscape=w>h
  if(isTouch&&landscape!==nextLandscape&&last)pause()
  landscape=nextLandscape
@@ -73,6 +76,21 @@ document.addEventListener('fullscreenchange',resize)
 if(window.visualViewport)visualViewport.addEventListener('resize',resize)
 if(window.ResizeObserver)new ResizeObserver(resize).observe(screenArea)
 // 绘图工具
+// 在独立画布预绘可复用图案，保留主画布的变换、透明度和像素比。
+function bake(w,h,scale,draw,x=0,y=0,image=document.createElement('canvas')){
+ const main=c
+ if(image.width!==Math.ceil(w*scale)||image.height!==Math.ceil(h*scale)){
+  image.width=Math.ceil(w*scale);image.height=Math.ceil(h*scale)
+ }
+ c=image.getContext('2d')
+ try{
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,image.width,image.height)
+  c.setTransform(image.width/w,0,0,image.height/h,0,0)
+  c.translate(x,y);c.lineJoin='round'
+  draw()
+ }finally{c=main}
+ return image
+}
 function at(x,y,s=1,h=s){c.save();c.translate(x,y);c.scale(s,h)}
 function end(){c.restore()}
 function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
@@ -257,6 +275,7 @@ function add(a,v,n){if(a.length<n)a.push(v)}
 function clean(a){let j=0;for(let v of a)if(v.life>0)a[j++]=v;a.length=j}
 function pop(x,y,v,f,n=17){add(pops,{x,y,v,f,n,life:.68},48)}
 function burst(x,y,f,n=14){
+ if(detail)n=Math.ceil(n/(1+detail*.7))
  for(let i=0;i<n;i++){
   let a=rand()*6.283,v=45+rand()*215
   add(fx,{x,y,f,dx:Math.cos(a)*v,dy:Math.sin(a)*v,life:.18+rand()*.32},220)
@@ -477,20 +496,24 @@ function terrain(){
  }
 }
 terrain()
-function road(){
- c.drawImage(valley,0,0,450,800)
+// 远景色调与桥底只绘制一次。桥面按透视深度分段，只移动贴图。
+function prepareValley(){
+ const main=c
+ c=valley.getContext('2d');c.setTransform(2,0,0,2,0,0)
  rect(0,0,450,800,grad(0,800,'#58efcb66','#23cf9a11','#00232d88'))
- for(let i=0;i<60;i++){
-  let x=(i*137)%450,y=(i*89+scroll*260)%820
-  glow(x,y,9,'#bcff5755');oval(x,y,1.4,1.8,'#efff93')
+ for(let w of [148,132]){
+  let outline=[]
+  for(let j=0;j<=20;j++)outline.push(225-w*S(j/20),H(j/20))
+  for(let j=20;j>=0;j--)outline.push(225+w*S(j/20),H(j/20))
+  poly(outline,w===148?'#021923bb':'#0b2630')
  }
+ c=main
+}
+prepareValley()
+function bridgeSection(z){
  function slab(x,w,a,b,f){
   poly([225+x*S(a),H(a),225+(x+w)*S(a),H(a),225+(x+w)*S(b),H(b),225+x*S(b),H(b)],f)
  }
- slab(-148,296,-.1,1.1,'#021923bb')
- slab(-132,264,-.1,1.1,'#0b2630')
- for(let i=-2;i<16;i++){
-  let z=i*.08+scroll%.08
   for(let l of [-1,1]){
    let x=l*66-61
    slab(x,122,z,z+.079,'#40636a')
@@ -512,13 +535,40 @@ function road(){
   slab(-5,10,z,z+.08,'#091f2a');slab(-4,8,z-.008,z+.062,'#57717a')
   slab(-3,6,z,z+.059,'#334d58');slab(-2,4,z+.01,z+.035,'#a9ecdf')
   slab(-6,12,z+.057,z+.068,'#799195')
+}
+const bridgeTiles=Array.from({length:14},(_,i)=>{
+ const z=(i-1)*.08+.04,w=280*S(z+.08),y=H(z-.013),h=H(z+.08)-y
+ return bake(w,h,isTouch?1.5:2,()=>bridgeSection(z),w/2-225,-y)
+})
+const spore=bake(18,18,1.5,()=>{glow(9,9,9,'#bcff5755');oval(9,9,1.4,1.8,'#efff93')})
+const mist=bake(1,225,1,()=>rect(0,0,1,225,grad(0,225,'#8cf6d399','#7fdccc00')))
+function road(){
+ c.drawImage(valley,0,0,450,800)
+ for(let i=0;i<60;i+=detail+1){
+  const x=i*137%450,y=(i*89+scroll*260)%820
+  if(Math.abs(x-225)>135*Math.sqrt(.52*.52+1.92*y/800))c.drawImage(spore,x-9,y-9,18,18)
  }
- rect(0,0,450,225,grad(0,225,'#8cf6d399','#7fdccc00'))
+ const phase=scroll%.08
+ for(let i=0;i<bridgeTiles.length;i++){
+  const z=(i-1)*.08+phase,y=H(z-.013),w=280*S(z+.08)
+  if(y>800)break
+  c.drawImage(bridgeTiles[i],225-w/2,y,w,H(z+.08)-y)
+ }
+ c.drawImage(mist,0,0,450,225)
 }
 // 门牌
+const gateImages=new Map()
 function gate(l,z,k){
+ let image=gateImages.get(k)
+ if(!image){
+  image=bake(136,76,isTouch?2:3,()=>paintGate(k),68,60)
+  gateImages.set(k,image)
+ }
+ const s=S(z)
+ c.drawImage(image,X(l,z)-68*s,H(z)-60*s,136*s,76*s)
+}
+function paintGate(k){
  let green=!!buffs[k],f=green?G:A
- at(X(l,z),H(z),S(z))
  oval(0,4,64,9,'#00141d99')
  for(let x of [-59,59]){
   rect(x-6,-52,12,56,'#091c2b');rect(x-4,-51,8,48,'#6c8790')
@@ -538,7 +588,6 @@ function gate(l,z,k){
   if(k==='S')poly([0,-43,15,-38,12,-20,0,-10,-12,-20,-15,-38],'#138c79','white',4)
   if(k==='F')poly([1,-43,13,-43,3,-30,14,-30,-9,-7,-3,-23,-14,-23],'white')
  }
- end()
 }
 // 虫群：镰足、甲壳、脊针
 function bug(x,y,s,k,phase,hit){
@@ -568,23 +617,37 @@ function bug(x,y,s,k,phase,hit){
  for(let j of [-1,1])oval(j*4,7,2.4,1.8,'#fff48b')
  end()
 }
+// 不同虫种各保留一组步行动画，受击时切换亮色帧。
+const bugFrames=[],formationX=[0,-33,33,-22,22,0],formationY=[-27,-12,-12,10,10,25]
+function bugSheet(k){
+ return bake(60*8,56*4,2,()=>{
+  for(let i=0;i<32;i++)bug(30+i%8*60,30+Math.floor(i/8)*56,k===3?.9:.77,k,i*Math.PI/8,i>=16)
+ })
+}
 function swarm(l,z,k,hp,hit=false){
  let big=k===4
  at(X(l,z),H(z),S(z))
  if(big){glow(4,0,78,'#ff322e88');bug(4,0,2.13,4,clock*12,hit)}
  else{
+  const sheet=bugFrames[k]||(bugFrames[k]=bugSheet(k))
   for(let j=0;j<6;j++){
-   let a=clock*14+j*7
-   bug([0,-33,33,-22,22,0][j]+2*Math.sin(a),[-27,-12,-12,10,10,25][j]+2*Math.cos(a),k===3?.9:.77,k,a,hit)
+   const a=clock*14+j*7,idx=Math.floor(a*8/Math.PI)%16+(hit?16:0)
+   c.drawImage(sheet,idx%8*120,Math.floor(idx/8)*112,120,112,
+    formationX[j]+2*Math.sin(a)-30,formationY[j]+2*Math.cos(a)-30,60,56)
   }
   txt(hp,0,-49,32,'white',5)
  }
  end()
 }
 // 武器皮肤：分层枪身、导轨、浮动能量核心。
+const weaponIcons=[]
 function gunArt(id,x,y,s,angle=-.37){
- const f=guns[id].color,ink='#04091c'
+ const image=weaponIcons[id]||(weaponIcons[id]=bake(110,90,2,()=>paintGun(id),55,45))
  at(x,y,s);c.rotate(angle)
+ c.drawImage(image,-55,-45,110,90);end()
+}
+function paintGun(id){
+ const f=guns[id].color,ink='#04091c'
  const silver=grad(-12,23,'#ffffff','#9ec6db','#2c3f6c','#10152f')
  const trim=grad(-15,30,f,'#283966',f)
  function rail(u,v,w,h){
@@ -641,7 +704,6 @@ function gunArt(id,x,y,s,angle=-.37){
   glow(3,0,16,f+'ec')
   poly([-3,0,3,-7,9,0,3,7],'white')
  }
- end()
 }
 function halo(x,y,r,f,spin){
  at(x,y);c.rotate(spin)
@@ -674,7 +736,13 @@ function weaponPod(e){
  bar(-43,43,86,4,e.hp/e.max,f)
  end()
 }
+const shotFrames=[]
 function energyShot(x,y,s,b){
+ const key=b.gun*2+Number(b.charged)
+ const image=shotFrames[key]||(shotFrames[key]=bake(42,66,2,()=>paintEnergyShot(0,0,1,b),21,22))
+ c.drawImage(image,x-21*s,y-22*s,42*s,66*s)
+}
+function paintEnergyShot(x,y,s,b){
  const f=guns[b.gun].color
  at(x,y,s*(b.charged?1.14:.86))
  let tail=b.charged?36:20
@@ -742,7 +810,7 @@ function prepareSoldier(){
 }
 prepareSoldier()
 // 机械单位共用金属板、炮管和反应堆，各阶使用独立底盘。
-function machine(t,x,y,s,fire=false,weapon=0){
+function machine(t,x,y,s,fire=false,weapon=0,stride=Math.sin(clock*16)){
  const f=forms[t].color,ink='#040f20',rim='#b7d6e3',edge=weapon?guns[weapon].color:f
  at(x,y,s)
  const plate=grad(-25,49,'#ffffff',f,'#294370','#131d39','#62809c')
@@ -767,14 +835,6 @@ function machine(t,x,y,s,fire=false,weapon=0){
  }
  oval(0,21,41,19,'#03121bbc')
  glow(0,0,58,f+'55')
- if(weapon){
-  halo(0,0,45,edge+'aa',clock*.85)
-  mirror(()=>{
-   let tip=48+Math.sin(clock*23)*4
-   poly([17,6,34,12,24,tip,20,29,13,38],grad(8,42,edge,'#ffffffaa',edge+'00'))
-   glow(24,23,25,edge+'86')
-  })
- }
  if(t===2||t===4){
   // 履带、双联磁轨炮或四联重炮。
   mirror(()=>{
@@ -813,7 +873,7 @@ function machine(t,x,y,s,fire=false,weapon=0){
   // 动力步足、肩炮、装甲胸腔。
   let heavy=t===5
   mirror(i=>{
-   at(0,2*Math.sin(clock*16)*i)
+   at(0,2*stride*i)
    box(6,6,15,30,shell,ink,5)
    box(7,18,17,19,plate,ink,5)
    rect(8,23,14,4,f);rect(7,34,19,6,ink)
@@ -868,10 +928,38 @@ const escorts=forms.map((form,t)=>{
  c=main
  return {icon,mini}
 })
-function armorSquad(n,fire){
- let t=p.tier,f=forms[t].color
- at(X(p.x,P),H(P)-42)
- oval(0,8,84,56,'#04131d89',f+'80',1.5)
+// 只缓存当前机型的步态和开火状态，光环、尾焰和浮动独立更新。
+const chassis=[]
+let chassisKey=-1
+function leader(t,y,s,fire,weapon){
+ const key=t*guns.length+weapon
+ if(key!==chassisKey){
+  chassisKey=key
+  for(const item of chassis)if(item)item.ready=false
+ }
+ const stride=t===1||t===5?Math.round(Math.sin(clock*16)):0
+ const index=(stride+1)*2+Number(fire)
+ const item=chassis[index]||(chassis[index]={})
+ if(!item.ready){
+  item.image=bake(124,140,2,()=>machine(t,0,0,1,fire,weapon,stride),62,80,item.image)
+  item.ready=true
+ }
+ at(0,y,s)
+ if(weapon){
+  const edge=guns[weapon].color
+  halo(0,0,45,edge+'aa',clock*.85)
+  mirror(()=>{
+   const tip=48+Math.sin(clock*23)*4
+   poly([17,6,34,12,24,tip,20,29,13,38],grad(8,42,edge,'#ffffffaa',edge+'00'))
+   glow(24,23,25,edge+'86')
+  })
+ }
+ c.drawImage(item.image,-62,-80,124,140);end()
+}
+// 同一队形只绘制一次。仅在进化或人数变化时刷新同一块缓冲画布。
+const wingLayer=document.createElement('canvas')
+let wingCount=0,wingTier=0
+function paintWings(n,t){
  for(let side of [-1,1]){
   let m=side<0?Math.floor(n/2):Math.floor((n-1)/2)
   if(!m)continue
@@ -884,13 +972,23 @@ function armorSquad(n,fire){
    else c.drawImage(image,x-size/2,y-size/2,size,size)
   }
  }
+}
+function armorSquad(n,fire){
+ let t=p.tier,f=forms[t].color
+ at(X(p.x,P),H(P)-42)
+ oval(0,8,84,56,'#04131d89',f+'80',1.5)
+ if(n!==wingCount||t!==wingTier){
+  bake(174,128,2,()=>paintWings(n,t),87,64,wingLayer)
+  wingCount=n;wingTier=t
+ }
+ c.drawImage(wingLayer,-87,-64,174,128)
  let pulse=Math.max(0,(p.up-1.25)/.55)
  if(pulse>0){
   c.globalAlpha=pulse
   oval(0,0,105-55*pulse,82-44*pulse,null,f,4)
   c.globalAlpha=1
  }
- machine(t,0,2+Math.sin(clock*8)*1.8,(t===5?1.1:1)+.18*pulse,fire,p.gun)
+ leader(t,2+Math.sin(clock*8)*1.8,(t===5?1.1:1)+.18*pulse,fire,p.gun)
  if(p.shield)oval(0,0,88,66,'#5bffff14',A,2)
  end()
 }
@@ -1106,12 +1204,46 @@ function field(){
  c.globalAlpha=1
  if(red>0){c.globalAlpha=red;rect(0,0,450,800,R);c.globalAlpha=1}
 }
+// 仅在连续掉帧时下调手机渲染分辨率和装饰粒子，不改变模拟速度。
+let sampleTime=0,samples=0,slowWindows=0,fastWindows=0
+function tune(dt){
+ sampleTime+=dt;samples++
+ if(sampleTime<1)return
+ const fps=samples/sampleTime
+ sampleTime=samples=0
+ slowWindows=fps<49?slowWindows+1:0
+ fastWindows=fps>56?fastWindows+1:0
+ if((slowWindows>=2&&detail<2)||(fastWindows>=10&&detail>0)){
+  detail+=slowWindows>=2?1:-1
+  slowWindows=fastWindows=0
+  fitPixels(cv.getBoundingClientRect().width)
+ }
+}
 // 主循环
 let last=0,acc=0,shownLane=0
+let previousMode='',nextPaint=0,frozen=''
 resize()
 function frame(ms){
+ requestAnimationFrame(frame)
+ const stationary=catalog||(mode!=='play'&&mode!=='home')
+ if(stationary){
+  const key=mode+':'+catalog+':'+armory+':'+mute+':'+cv.width+':'+cv.height
+  if(frozen===key){last=ms;return}
+  frozen=key
+ }else frozen=''
+ if(previousMode!==mode){
+  previousMode=mode;nextPaint=0
+  sampleTime=samples=slowWindows=fastWindows=0
+ }
+ // 高刷新率手机按 60 Hz 模拟节拍绘制，首页动画使用 30 Hz。
+ if(isTouch&&!stationary){
+  const interval=1000/(mode==='home'?30:60)
+  if(ms+.5<nextPaint)return
+  nextPaint=Math.max(nextPaint+interval,ms+interval*.5)
+ }
  let dt=Math.min(.1,(ms-last)/1000);last=ms
  if(mode==='play'){
+  if(isTouch)tune(dt)
   acc+=dt;while(acc>=1/60&&mode==='play'){step(1/60);acc-=1/60}
  }else acc=0
  if(mode==='home'){scroll+=dt*.038;clock+=dt}
@@ -1120,10 +1252,12 @@ function frame(ms){
  c.lineJoin='round'
  at(0,0)
  if(mode==='play'&&shake){rect(0,0,450,800,D);c.translate((rand()-.5)*shake,(rand()-.5)*shake)}
- road()
- if(mode==='home')home();else field()
+ if(!catalog){
+  road()
+  if(mode==='home')home();else field()
+ }
  end()
- if(mode!=='home'){hud();if(mode!=='play')overlay()}
+ if(!catalog&&mode!=='home'){hud();if(mode!=='play')overlay()}
  if(catalog)drawGuide()
  controls()
  const lane=mode==='play'?p.dest:0
@@ -1135,7 +1269,6 @@ function frame(ms){
    button.setAttribute('aria-pressed',String(selected))
   }
  }
- requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 </script>
