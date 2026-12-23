@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="虫群防线">
-<title>星际：虫群防线 · 双车道闯关版</title>
+<title>星际：虫群防线 · 第一章 荒漠星球</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#030e17;height:100%;width:100%}
@@ -150,21 +150,65 @@ function sound(){
  mute=!mute;try{localStorage.bridgeMute=+mute}catch{}
  if(mute){if(ac)ac.suspend()}else audio()
 }
-// 人数达到门槛时自动整编。射速与减员保护均为相对初始形态的累计百分比。
+// 第一章：各关独立开局，按顺序解锁。阵容为第 1 至 6 波的新怪与旧怪组合。
+const campaign=[
+ {name:'赤沙前哨',mob:'沙钳虫',chief:'赤钳蝎王',hp:37000,shield:30,scale:.56,speed:.88,
+  tip:'红线亮起后，向左躲开钳击',roster:[4,0,4,1,4,0],sand:['#ffdc8d','#d67835','#863d27','#522837']},
+ {name:'琥珀盐湖',mob:'毒翼蛾',chief:'瘴翼虫母',hp:48000,shield:26,scale:.70,speed:.92,
+  tip:'躲开毒雨，趁虫母收翅时反击',roster:[5,0,2,5,4,5],sand:['#ffecb6','#df9e51','#915442','#3a4756']},
+ {name:'流砂裂谷',mob:'潜沙虫',chief:'深渊沙蠕',hp:58000,shield:22,scale:.83,speed:.96,
+  tip:'沙蠕潜地时无法命中，留意突袭',roster:[6,4,5,6,3,6],sand:['#ffbd7d','#cf5f3a','#893244','#432543']},
+ {name:'熔岩矿坑',mob:'玄岩甲虫',chief:'熔岩雷兽',hp:69000,shield:18,scale:.96,speed:1,
+  tip:'集火破甲，避开连续冲撞',roster:[7,6,3,7,5,7],sand:['#ffa046','#ac412b','#59263a','#251c32']},
+ {name:'日蚀母巢',mob:'电弧蛛',chief:'日蚀女皇',hp:81000,shield:15,scale:1.12,speed:1.02,
+  tip:'电弧齐射与俯冲交替出现',roster:[8,7,6,8,5,8],sand:['#ffc578','#d67553','#70406a','#261937']}
+]
+let cleared=0,level=0,mission,rows,lockedTime=0
+try{cleared=clamp(parseInt(localStorage.duneChapter1,10)||0,0,campaign.length)}catch{}
+level=Math.min(cleared,campaign.length-1)
+mission=campaign[level]
+function choose(i){
+ if(i<0||i>=campaign.length)return
+ if(i>cleared){lockedTime=1.45;tone(180,80,.15,.05);return}
+ lockedTime=0;level=i;mission=campaign[i];terrain();prepareValley()
+}
+function menu(){catalog=false;mode='home';touch=null;lockedTime=0}
+function proceed(){
+ if(mode==='pause'){resume();return}
+ if(mode==='win'){
+  if(level===4){menu();return}
+  choose(level+1)
+ }
+ start()
+}
+// 每种机型按整批人数部署。剩余人员继续组成低阶编队。
 const forms=[
- {need:1,  name:'幽灵特工',color:'#62faff',rate:0, armor:0},
- {need:9,  name:'突击机兵',color:'#4edaff',rate:15,armor:0},
- {need:24, name:'磁轨战车',color:'#68ffac',rate:15,armor:15},
- {need:64, name:'脉冲飞翼',color:'#be98ff',rate:35,armor:15},
- {need:160,name:'重装炮台车',color:'#ff924e',rate:35,armor:30},
- {need:400,name:'泰坦机甲',color:'#ffda55',rate:60,armor:30}
+ {batch:1,need:1,  name:'幽灵特工',color:'#62faff',rate:0, armor:0},
+ {batch:3,need:9,  name:'突击机兵',color:'#4edaff',rate:15,armor:0},
+ {batch:8,need:24, name:'磁轨战车',color:'#68ffac',rate:15,armor:15},
+ {batch:20,need:64, name:'脉冲飞翼',color:'#be98ff',rate:35,armor:15},
+ {batch:50,need:160,name:'重装炮台车',color:'#ff924e',rate:35,armor:30},
+ {batch:125,need:400,name:'泰坦机甲',color:'#ffda55',rate:60,armor:30}
 ]
 function bonuses(f){
  return f.rate?'射速 +'+f.rate+'%'+(f.armor?'   减员 −'+f.armor+'%':''):'每人每轮造成 1 点伤害'
 }
+function regroup(){
+ let left=p.count,rate=0,armor=0
+ p.teams.length=0
+ for(let t=p.tier;t>=0;t--){
+  const f=forms[t],num=Math.floor(left/f.batch),crew=num*f.batch
+  p.groups[t]=num;left-=crew
+  rate+=crew*f.rate;armor+=crew*f.armor
+  for(let i=0;i<num;i++)p.teams.push(t)
+ }
+ p.rate=rate/Math.max(1,p.count);p.armor=armor/Math.max(1,p.count)
+ p.front=p.teams[0]||0
+}
 function evolve(){
  const previous=p.tier
  while(forms[p.tier+1]&&p.count>=forms[p.tier+1].need)p.tier++
+ regroup()
  if(p.tier===previous)return
  p.up=1.8
  burst(X(p.x,P),H(P)-32,forms[p.tier].color,38)
@@ -211,7 +255,9 @@ onkeydown=e=>{
   if(['Enter','Escape','Space'].includes(k))guide()
   else if(['ArrowLeft','ArrowRight'].includes(k))switchBook()
  }
- else if(k==='Enter'&&mode!=='play')mode==='pause'?resume():start()
+ else if(k==='Enter'&&mode!=='play')proceed()
+ else if(mode==='home'&&(k==='ArrowLeft'||k==='ArrowRight'))choose(level+(k==='ArrowRight'?1:-1))
+ else if(k==='Escape'&&['win','lose'].includes(mode))menu()
  else if(k==='Escape'||k==='Space')mode==='pause'?resume():pause()
  else if(k==='KeyR'&&mode==='pause')start()
  else if(mode==='play'){
@@ -237,12 +283,13 @@ function action(x,y){
   return y>684&&y<770&&x>52&&x<398?guide:null
  }
  if(mode==='play')return x>338&&y<68?pause:null
- if(mode==='home'&&x>122&&x<328&&y>133&&y<190)return guide
+ if(mode==='home'&&x>292&&x<431&&y>443&&y<501)return guide
+ if(mode==='home'&&x>30&&x<420&&y>=502&&y<=568)return ()=>choose(Math.floor((x-30)/78))
  if(mode==='home')return y>642&&y<720&&x>51&&x<399?start:null
  if(y>216&&y<258&&x>95&&x<355)return guide
  if(x>57&&x<393){
-  if(y>528&&y<603)return mode==='pause'?resume:start
-  if(mode==='pause'&&y>610&&y<665)return start
+  if(y>528&&y<603)return proceed
+  if(y>605&&y<667)return x<225?start:menu
  }
 }
 screenArea.onpointerdown=e=>{
@@ -283,12 +330,14 @@ function burst(x,y,f,n=14){
 }
 function finish(win){
  mode=win?'win':'lose';touch=null;best=Math.max(best,score)
- try{localStorage.bridgeBest=best}catch{}
+ if(win)cleared=Math.max(cleared,level+1)
+ try{localStorage.bridgeBest=best;localStorage.duneChapter1=cleared}catch{}
  if(win)chime();else boom()
 }
 // 敌方攻击按本局最大队伍人数折算，护盾每点可保护一人。
 function hurt(percent){
- let n=Math.max(1,Math.round(p.peak*percent/100*(1-forms[p.tier].armor/100)))
+ const pressure=(elapsed<20?.55:1)*(.65+.0875*level)
+ let n=Math.max(1,Math.round(p.peak*percent*pressure/100*(1-p.armor/100)))
  let blocked=Math.min(p.shield,n),lost=Math.min(p.count,n-blocked)
  p.shield-=blocked
  if(!lost){
@@ -297,7 +346,7 @@ function hurt(percent){
   return
  }
  p.count-=lost
- p.missing+=lost
+ p.missing+=lost;regroup()
  red=.28;shake=6;combo=chain=0;tone(183,38,.24,.11,'sawtooth')
  burst(X(p.x,P),H(P)-40,R,12)
  pop(X(p.x,P),H(P)-95,'−'+lost+' 人',R,24)
@@ -323,19 +372,35 @@ function collect(e){
  pop(X(e.l,P),H(P)-119,msg,buffs[k]?G:Y,24)
 }
 // 固定路线。左侧数字为武器舱耐久，右侧数组为 [虫群种类, 总生命]，字符串为门。
-const rows=[
- ['+8',[3,104]],['x2',[0,52]],[96,'H'],[168,'+8'],
- ['S',[2,180]],['+16',[0,330]],[320,'x2'],[640,[2,210]],
- ['+32',[3,386]],[980,'S'],['F','+24'],[1440,'+16'],
- [1850,'x2'],['H',[1,520]],['+32',[3,900]],[2800,[0,650]],
- ['S',[3,4800]],[3600,'+32'],['x2',[2,2100]],[5600,'F'],
- ['H','+64'],[7200,[1,1900]],['+32',[3,6400]],[9900,'S']
-]
+function stageRows(){
+ const list=[
+  ['+8','+8'],['x2','+8'],[72,[4+level,64]],[144,'+8'],
+  ['S',[0,160]],['+16',[1,260]],[320,'x2'],[560,[4,240]],
+  ['+32',[3,386]],[930,'S'],['F','+24'],[1330,[4,750]],
+  [1700,'x2'],['H',[1,720]],['+32',[4,1200]],[2450,[0,900]],
+  ['S',[4,3900]],[3500,'+32'],['x2',[2,2900]],[5150,'F'],
+  ['H','+64'],[6800,[1,2800]],['+32',[4,6200]],[9300,'S']
+ ]
+ // 后续关卡交换补给顺序，加入混合虫群。
+ if(level===1){list[5][1][0]=2;list[10][0]='H';list[19][1]='S'}
+ if(level===2){list[4][1][0]=6;list[10][1]='+32';list[19][1]=[2,1600]}
+ if(level===3){list[5][1][0]=7;list[13][1][0]=6;list[19][1]=[3,2200]}
+ if(level===4){list[4][1][0]=5;list[8][1][0]=7;list[15][1][0]=8;list[19][1]=[6,2800];list[23][1]=[8,4200]}
+ for(let i=0;i<list.length;i++){
+  const r=list[i]
+  if(typeof r[0]==='number')r[0]=Math.round(r[0]*mission.scale)
+  if(Array.isArray(r[1])){
+   if(r[1][0]===4)r[1][0]=mission.roster[Math.floor(i/4)]
+   r[1][1]=Math.round(r[1][1]*mission.scale)
+  }
+ }
+ return list
+}
 function spawn(l,v,z=0){
  if(typeof v==='number'){
   add(units,{l:-1,z,weapon:wave,hp:v,max:v,life:1,hit:0},28)
  }else if(Array.isArray(v)){
-  add(units,{l:1,z,k:v[0],hp:v[1],life:1,cd:0,hit:0},28)
+  add(units,{l:1,z,k:v[0],hp:v[1],max:v[1],life:1,cd:v[0]===5?1.4:0,hit:0},28)
  }else add(units,{l,z,gate:true,k:v,life:1},28)
 }
 function waves(dt){
@@ -344,30 +409,56 @@ function waves(dt){
   if(next<=0){
    wave=1+Math.floor(row/4)
    let r=rows[row++]
-   spawn(-1,r[0]);spawn(1,r[1]);next=2.63-.15*(wave-1)
+   spawn(-1,r[0]);spawn(1,r[1]);next=(2.68-.15*(wave-1))/mission.speed
   }
  }else if(!boss&&!units.length){
-  warning=2;boss={k:4,hp:82000,max:82000,z:0,l:1,cd:3,stage:0,life:1,hit:0}
+  // 小队漏掉倍增门时，适当压低首领耐久，仍保留完整的攻击循环。
+  const health=Math.round(mission.hp*clamp(.50+p.peak/1200,.55,1))
+  warning=2;boss={k:9,hp:health,max:health,z:0,l:1,cd:2.45,stage:0,life:1,hit:0,cycle:0,buried:false}
   units.push(boss);shots.length=0
   for(let i=0;i<3;i++)tone(180,440,.5,.09,'sawtooth',i*.56)
  }
 }
+function salvo(e,kind,count,harm,speed,gap=.058){
+ for(let i=0;i<count;i++)add(shots,{l:1,z:e.z-i*gap,kind,harm,speed,off:(i-(count-1)/2)*Math.min(20,74/count),life:1},120)
+}
 function titan(e,d){
  e.cd-=d
+ const rage=e.hp<e.max*.45
  if(e.stage===0){
-  e.z=Math.min(.43,e.z+d*.28)
-  if(e.cd<=0){e.stage=1;e.cd=1.15;tone(140,300,.6,.1)}
- }else if(e.stage===1&&e.cd<=0){e.stage=2;e.cd=.48}
- else if(e.stage===2){
-  e.z+=d
+  e.z=Math.min(.445,e.z+d*.27)
+  if(e.cd>0)return
+  e.stage=1;e.cycle++
+  e.volley=level===1||(level===4&&e.cycle%2===1)
+  e.buried=level===2
+  e.label=['巨钳突击','毒雨','破沙突袭','重甲冲撞',e.volley?'雷暴':'俯冲'][level]
+  e.cd=level===0?1.6:rage?.85:1.15
+  tone(140,385,.56,.1)
+ }else if(e.stage===1&&e.cd<=0){
+  if(e.volley){
+   salvo(e,level===1?2:3,level===1?4:6,level===1?5:6,level===1?.42:.62,.065)
+   e.stage=4;e.cd=level===1?1.58:1.3
+   tone(680,120,.29,.09,'triangle')
+  }else{
+   e.stage=2;e.buried=false
+   if(level===2){burst(X(1,e.z),H(e.z),Y,30);shake=4}
+  }
+ }else if(e.stage===4&&e.cd<=0){
+  e.stage=0;e.cd=rage?.56:1.05
+ }else if(e.stage===2){
+  e.z+=d*[.83,0,1.65,1.05,1.38][level]
   if(e.z>=P){
-   if(e.l===p.l)hurt(34)
-   else hurt(4)
-   shake=10;boom();burst(X(e.l,P),H(P),R,42);e.stage=3
+   e.z=P
+   if(p.l===1)hurt([18,0,26,30,34][level])
+   else if(level===3)hurt(3)
+   shake=9;boom();burst(X(1,P),H(P),R,35);e.stage=3
   }
  }else if(e.stage===3){
-  e.z-=d*.64
-  if(e.z<=.43){e.z=.43;e.stage=0;e.cd=e.hp<e.max/2?1:1.8}
+  e.z-=d*.73
+  if(e.z<=.445){
+   e.z=.445;e.stage=0
+   e.cd=level===3&&e.cycle%2===1?.18:rage?1.12:1.85
+  }
  }
 }
 function enemy(e,d,v){
@@ -383,21 +474,32 @@ function enemy(e,d,v){
  }
  e.hit-=d
  if(e===boss){titan(e,d);return}
- e.z+=v*[1.09,1,.97,.92][e.k]
- e.cd-=d
- if(e.z>.34&&e.z<.72&&e.k>=2&&e.cd<=0){
-  e.cd=2.35
-  let acid=e.k===3
-  for(let i=0;i<(acid?1:3);i++)add(shots,{l:e.l,z:e.z-.05*i,kind:acid?2:1,off:acid?0:(i-1)*22,life:1},100)
+ let pace=[1.09,1,.97,.92,.91,.92,1,.82,.96][e.k]
+ if(e.k===4&&e.z>.65)pace=1.32
+ if(e.k===6){
+  e.buried=e.z>.32&&e.z<.46
+  if(e.z>.46)pace=1.3
+ }
+ e.z+=v*pace;e.cd-=d
+ if(e.z>.37&&e.z<.72&&e.cd<=0){
+  if(e.k===2)salvo(e,1,3,3,.52)
+  if(e.k===3)salvo(e,2,1,10,.39)
+  if(e.k===5)salvo(e,2,2,4,.36,.12)
+  if(e.k===8)salvo(e,3,2,5,.69,.13)
+  e.cd=e.k===8?1.4:2.35
  }
  if(e.z>=(e.k===1?.82:P)){
   e.life=0;let near=e.l===p.l
-  hurt(near?[14,24,17,22][e.k]:[8,10,10,13][e.k])
+  hurt(near?[14,22,16,20,10,13,19,23,16][e.k]:[7,10,9,12,5,7,9,12,10][e.k])
   boom();burst(X(e.l,e.z),H(e.z),R,22)
  }
 }
+function plated(e){
+ return e.k===7&&e.hp>e.max*.62||e===boss&&level===3&&e.hp>e.max*.7
+}
 function damage(e,b){
- e.hp=Math.max(0,e.hp-b.dmg);e.hit=.055
+ const armor=plated(e)
+ e.hp=Math.max(0,e.hp-(armor?Math.ceil(b.dmg/2):b.dmg));e.hit=.055
  let x=X(e.l,e.z),y=H(e.z)
  burst(x+b.off*S(e.z),y,guns[b.gun].color,3)
  if(b.first)tone(0,0,.05,.045)
@@ -405,10 +507,10 @@ function damage(e,b){
   if(!e.hp)unlockGun(e)
   return
  }
- if(b.first)pop(x+e.l*58,y+8,'−'+b.total,b.charged?guns[b.gun].color:Y,b.charged?20:15)
+ if(b.first)pop(x+e.l*58,y+8,'−'+(armor?Math.ceil(b.total/2):b.total),armor?A:b.charged?guns[b.gun].color:Y,b.charged?20:15)
  if(e.hp>0)return
  e.life=0;kills++;combo=chain>0?combo+1:1;chain=3.6
- score+=[100,150,200,250,3000][e.k]+Math.min(10,combo-1)*25
+ score+=[100,150,200,250,120,180,220,270,300,3000+500*level][e.k]+Math.min(10,combo-1)*25
  burst(x,y,R,36);burst(x,y,Y,14);shake=4;boom()
  if(e===boss){warning=0;finish(true)}
 }
@@ -417,33 +519,37 @@ function player(d){
  p.x+=clamp(p.dest-p.x,-9*d,9*d);p.l=p.x<0?-1:1
  p.fast-=d;p.flash-=d;p.cd-=d;p.up-=d;p.muzzle-=d;p.reward-=d
  if(p.cd<=0){
-  p.cd+=(p.fast>0?.085:.15)/(1+forms[p.tier].rate/100)
+  p.cd+=(p.fast>0?.085:.15)/(1+p.rate/100)
   p.muzzle=.045
   p.charge+=chargeRate()
   let charged=p.charge>=100
   if(charged)p.charge-=100
   let total=p.count*(charged?2:1)
-  let n=Math.min(p.count,p.count>=100?7:p.count>=25?5:3)
-  for(let i=0;i<n;i++)add(shots,{l:p.l,z:P-.078,kind:0,off:(i-(n-1)/2)*Math.min(27,88/Math.max(1,n-1)),
-   dmg:Math.floor((total+i)/n),total,first:i===0,tier:p.tier,gun:p.gun,charged,life:1},120)
+  let n=Math.min(p.teams.length,7)
+  for(let i=0;i<n;i++){
+   let dmg=0
+   for(let j=i;j<p.teams.length;j+=n)dmg+=forms[p.teams[j]].batch
+   add(shots,{l:p.l,z:P-.078,kind:0,off:(i-(n-1)/2)*Math.min(34,88/Math.max(1,n-1)),
+    dmg:dmg*(charged?2:1),total,first:i===0,tier:p.teams[i],gun:p.gun,charged,life:1},120)
+  }
   tone(charged?1280:870-90*p.tier,charged?180:95,.1,.055,'triangle')
  }
 }
 function bullet(b,d){
  if(b.kind){
-  b.z+=d*(b.kind===1?.52:.39)
-  if(b.z>=P){b.life=0;if(b.l===p.l)hurt(b.kind===1?3:11)}
+  b.z+=d*b.speed
+  if(b.z>=P){b.life=0;if(b.l===p.l)hurt(b.harm)}
   return
  }
  b.z-=d*1.48
  let target=null
- for(let e of units)if(e.life&&!e.gate&&e.l===b.l&&e.z>(e.weapon?.285:.224)&&Math.abs(e.z-b.z)<(e===boss?.085:.046)&&(!target||e.z>target.z))target=e
+ for(let e of units)if(e.life&&!e.gate&&!e.buried&&e.l===b.l&&e.z>(e.weapon?.285:.224)&&Math.abs(e.z-b.z)<(e===boss?.085:.046)&&(!target||e.z>target.z))target=e
  if(target){b.life=0;damage(target,b)}
  if(b.z<0)b.life=0
 }
 function step(d){
  elapsed+=d;warning-=d;chain-=d;shake=Math.max(0,shake-27*d);red-=d
- let speed=.15+.013*(wave-1)
+ let speed=(.15+.013*(wave-1))*mission.speed
  scroll+=d*speed;waves(d);player(d)
  for(let e of units){enemy(e,d,speed*d);if(mode!=='play')return}
  for(let b of shots){bullet(b,d);if(mode!=='play')return}
@@ -454,43 +560,55 @@ function step(d){
 function start(){
  for(let a of [units,shots,fx,pops])a.length=0
  row=score=kills=gates=shake=red=elapsed=combo=chain=warning=scroll=0
- wave=1;boss=null;next=1.7
- p={x:-1,l:-1,dest:-1,count:1,peak:1,missing:0,shield:0,fast:0,flash:0,cd:0,tier:0,up:0,muzzle:0,
+ wave=1;boss=null;next=2.6/mission.speed;rows=stageRows()
+ p={x:-1,l:-1,dest:-1,count:1,peak:1,missing:0,teams:[],groups:[],front:0,shield:mission.shield,fast:0,flash:0,cd:0,tier:0,up:0,muzzle:0,
     gun:0,enhanced:false,charge:0,reward:0,opened:0}
- for(let z of [.68,.30]){let a=rows[row++];spawn(-1,a[0],z);spawn(1,a[1],row===1?.42:.10)}
+ regroup()
+ for(let z of [.69,.32]){let a=rows[row++];spawn(-1,a[0],z);spawn(1,a[1],z)}
  resume();chime()
 }
-// 异星峡谷，预绘岩层、藤蔓和发光孢囊
+// 荒漠星球：每关使用不同的砂岩、晶矿和天光。
 const valley=document.createElement('canvas')
 function terrain(){
  valley.width=900;valley.height=1600
- let g=valley.getContext('2d'),seed=93,r=()=>((seed=seed*16807%2147483647)/2147483647)
+ const [light,sand,rock,deep]=mission.sand
+ let g=valley.getContext('2d'),seed=93+level*118,r=()=>((seed=seed*16807%2147483647)/2147483647)
  g.scale(2,2)
  function shape(a,f){
   g.fillStyle=f;g.beginPath();for(let i=0;i<a.length;i+=2)g.lineTo(a[i],a[i+1]);g.fill()
  }
- g.fillStyle='#145654';g.fillRect(0,0,450,800)
+ g.fillStyle=sand;g.fillRect(0,0,450,800)
  for(let side of [1,-1]){
   g.setTransform(2*side,0,0,2,side===1?0:900,0)
-  for(let i=0;i<180;i++){
-   let x=r()*180-35,y=r()*860-30,w=15+38*r(),h=w*(1+r()),b=r()
-   shape([x-w,y,x,y-h,x+w,y,x+12,y+h,x-w,y+h*.5],b<.6?'#093639':'#0c4842')
-   shape([x-w,y,x-w*.52,y-h*.75,x+5,y-h,x+w,y-h*.34,x+9,y],b<.4?'#136053':'#1c7961')
-   shape([x-w*.52,y-h*.75,x+5,y-h,x+w,y-h*.34,x+10,y-h*.63],b<.45?'#369766':'#5ba35a')
-   for(let j=0;j<6;j++){
-    let u=x+r()*w-w/2,v=y+r()*20
-    shape([u,v,u-8,v-27*r(),u+2,v-7,u+r()*16,v-23,u+6,v],r()<.5?'#249662':'#70be59')
-   }
+  for(let j=0;j<25;j++){
+   let y=j*36-20
+   shape([0,y,87,y+32,188,y+6,220,y-30,66,y+14,0,y-20],j%3?'#ffeda42b':'#531a211f')
   }
-  for(let j=0;j<7;j++){
-   let x=5+r()*38,y=90+j*114
-   shape([x-26,y+30,x-13,y-52,x+22,y-98,x+3,y-48,x+12,y-9,x+31,y+16], '#082b33')
-   shape([x-10,y-42,x+22,y-98,x+1,y-44,x+13,y], '#30876c')
-   for(let i=0;i<13;i++){
-    let u=x+r()*43-21,v=y-35*r()
-    g.beginPath();g.ellipse(u,v,3+r()*6,8+r()*6,.3,0,7)
-    g.fillStyle='#07433f';g.fill();g.strokeStyle='#349c74';g.stroke()
-    g.fillStyle=i%3?'#a3ef57':'#ffe567';g.fillRect(u-1,v-5,2,6)
+  for(let j=0;j<500;j++){
+   let x=r()*170,y=r()*800
+   g.fillStyle=j%3===0?light:rock;g.globalAlpha=.4
+   g.fillRect(x,y,1+r()*4,1+r());g.globalAlpha=1
+  }
+  for(let j=0;j<9;j++){
+   let x=6+r()*54,y=j*103+r()*35,w=18+r()*36,h=w*(.6+r())
+   shape([x-w,y,x+5,y-h*.43,x+w*1.8,y+25,x+w*.6,y+36],deep+'77')
+   for(let k=0;k<3;k++){
+    let a=w*(1-k*.21),b=y-k*h*.36
+    shape([x-a,b,x-a*.8,b-h*.49,x+.4*a,b-h*.58,x+a,b-h*.25,x+a*.8,b+5,x-a*.1,b+11],k?rock:deep)
+    shape([x-a*.8,b-h*.49,x+.35*a,b-h*.63,x+a,b-h*.25,x+a*.24,b-h*.12,x-a*.83,b-h*.3],k===2?light:sand)
+    shape([x+a*.24,b-h*.12,x+a,b-h*.25,x+a*.8,b+5,x+a*.3,b+8],deep+'a0')
+   }
+   for(let i=0;i<6;i++){
+    let u=x+w*.62+r()*18,v=y+r()*23
+    shape([u-6,v,u-3,v-7,u+4,v-5,u+7,v+1,u,v+3],rock)
+    shape([u-6,v,u-3,v-7,u+4,v-5,u,v],light)
+   }
+   if(level>0&&j%2===1){
+    for(let i=-1;i<=1;i++){
+     let u=x+i*10,v=y+16,h=22+r()*28,f=['',A,'#febb52','#ff4d21','#ee73ff'][level]
+     shape([u-8,v-4,u+i*8,v-h,u+7,v-6,u,v+3],f)
+     shape([u,v+3,u+i*8,v-h,u+7,v-6],deep+'aa')
+    }
    }
   }
  }
@@ -500,7 +618,7 @@ terrain()
 function prepareValley(){
  const main=c
  c=valley.getContext('2d');c.setTransform(2,0,0,2,0,0)
- rect(0,0,450,800,grad(0,800,'#58efcb66','#23cf9a11','#00232d88'))
+ rect(0,0,450,800,grad(0,800,'#ffd98644','#ff732611','#21122766'))
  for(let w of [148,132]){
   let outline=[]
   for(let j=0;j<=20;j++)outline.push(225-w*S(j/20),H(j/20))
@@ -540,8 +658,8 @@ const bridgeTiles=Array.from({length:14},(_,i)=>{
  const z=(i-1)*.08+.04,w=280*S(z+.08),y=H(z-.013),h=H(z+.08)-y
  return bake(w,h,isTouch?1.5:2,()=>bridgeSection(z),w/2-225,-y)
 })
-const spore=bake(18,18,1.5,()=>{glow(9,9,9,'#bcff5755');oval(9,9,1.4,1.8,'#efff93')})
-const mist=bake(1,225,1,()=>rect(0,0,1,225,grad(0,225,'#8cf6d399','#7fdccc00')))
+const spore=bake(18,18,1.5,()=>{glow(9,9,9,'#ffe99966');oval(9,9,1.4,1.8,'#efff93')})
+const mist=bake(1,225,1,()=>rect(0,0,1,225,grad(0,225,'#ffb15977','#ffe0b600')))
 function road(){
  c.drawImage(valley,0,0,450,800)
  for(let i=0;i<60;i+=detail+1){
@@ -590,7 +708,146 @@ function paintGate(k){
  }
 }
 // 虫群：镰足、甲壳、脊针
+// 荒漠虫种和对应首领。首领追加外甲、角冠和独立攻击器官。
+function desertBug(x,y,s,id,phase,hit,royal=false){
+ const f=['#ffb032','#b7ff50','#ffc879','#ff5a26','#ec8aff'][id]
+ const armor=hit?'#fffad9':['#bc3022','#731657','#a53b2b','#3d3851','#4d196c'][id]
+ const dark='#260f27',beat=Math.sin(phase)
+ at(x,y,s)
+ oval(0,8,24,12,'#28101c80')
+ if(royal&&id===4){
+  glow(0,0,40,f+'88')
+  mirror(()=>{
+   poly([3,2,26,-20,18,-3,28,-6,19,13],armor,dark,1.6)
+   poly([7,-9,15,-27,16,-14,21,-16,16,-4],f,dark,1.1)
+  })
+ }
+ mirror(i=>{
+  for(let j=0;j<3;j++){
+   let v=j*6-8,d=beat*i*(j%2?2:-2)
+   poly([6,v,16,v-4,22+d,v+6,15,v+1,9,v+6],armor,dark,1.4)
+  }
+ })
+ if(id===0){
+  poly([-6,-6,-13,-16,-8,-23,5,-25,11,-18,5,-15,1,-20,-6,-16,3,-8],armor,dark,1.5)
+  poly([7,-20,14,-17,7,-11],f)
+  mirror(i=>{
+   at(17,9);c.rotate(.17*beat*i)
+   poly([-5,-8,4,-8,9,4,4,14,0,5,-5,10,-8,3],armor,dark,1.5)
+   poly([4,-4,8,4,4,11,2,3],f);end()
+  })
+ }else if(id===1){
+  mirror(()=>{
+   at(0,-2,1+beat*.09,1)
+   poly([3,-9,23,-21,22,-5,16,1,21,6,15,18,5,9],armor,dark,1.5)
+   poly([6,-6,20,-15,17,-6,10,1],f)
+   oval(13,7,4,5,f,dark,1.5);oval(13,6,1.6,3,dark);end()
+  })
+ }else if(id===2){
+  for(let j=0;j<4;j++){
+   let u=Math.sin(phase+j*.65)*4
+   oval(u,-17+j*7,8+j*2,7,armor,dark,1.4)
+   oval(u,-20+j*7,6+j*2,2,f)
+  }
+  oval(0,10,15,13,dark,f,2)
+  for(let j=0;j<10;j++){
+   at(0,10);c.rotate(j*.628+phase*.12)
+   poly([-3,-12,3,-12,0,-5],'#fff1c6');end()
+  }
+  glow(0,10,7,'#ff4019');end();return
+ }else if(id===3){
+  mirror(()=>{
+   poly([0,-15,14,-21,20,-10,17,6,9,15,1,7],armor,dark,1.8)
+   poly([3,-13,14,-17,18,-10,12,-6],'#a78984')
+   poly([18,-7,8,2,14,1,8,11],null,f,2)
+   poly([9,7,21,2,20,14,11,23,14,12],'#ffcd84',dark,1.5)
+  })
+ }else{
+  mirror(()=>{
+   for(let j=0;j<2;j++)poly([6,-2,17,-16+j*14,25,-24+j*36,21,-6+j*13,10,6],armor,dark,1.4)
+   poly([11,-4,19,-13,15,0,23,-4],null,f,1.8)
+  })
+  oval(0,-10,12,12,armor,f,1.6)
+  poly([0,-22,-6,-9,1,-10,-3,-1,8,-14,2,-13],'white')
+ }
+ oval(0,-3,id===1?6:10,13,armor,dark,1.5)
+ mirror(()=>poly([0,-13,8,-8,7,-3,0,0,4,-6],f))
+ poly([-9,3,0,-1,9,3,7,13,0,19,-7,13],dark,armor,1.4)
+ mirror(()=>{oval(4,7,2.6,2,f);poly([3,12,8,10,5,19],'#ffefbc')})
+ if(royal&&id===4){
+  poly([-10,-13,-9,-23,-3,-18,0,-28,4,-18,10,-23,9,-13,0,-8],f,dark,1.2)
+  poly([0,-17,4,-12,0,-8,-4,-12],'white')
+  glow(0,5,13,f+'a3')
+ }
+ end()
+}
+// 独立首领轮廓，各自的钳足、翅膀和口器随蓄力动作变化。
+function drawChief(x,y,s,id,hit=false,charging=false){
+ const f=['#ffbc44','#bbfa66','#ffbc76','#ff6828','#fa86ff'][id]
+ const ink='#260f23',hot=hit?'#fff6c6':f
+ const beat=Math.sin(clock*9),lift=charging?1:0
+ at(x,y,s)
+ glow(0,0,37,f+'77')
+ oval(0,8,26,19,'#250a2288')
+ if(id===0){
+  // 节尾和两片外张的螯。
+  for(let j=0;j<6;j++){
+   let u=-11+j*2.9,v=-12-j*4
+   oval(u+beat*j*.7,v,6,5,'#b3311b',ink,1.3)
+   oval(u+beat*j*.7,v-2,3,1.6,f)
+  }
+  poly([2+beat*3,-36,15+beat*3,-28,9,-20,8,-28],hot,ink,1.5)
+  desertBug(0,0,.94,id,clock*9,hit)
+  mirror(()=>{
+   at(18,10);c.rotate(.08*beat-.23*lift)
+   poly([-7,-10,3,-13,10,-5,9,10,2,21,3,5,-3,1,-5,15,-10,8],grad(-12,30,hot,'#e74316','#8a1331'),ink,1.6)
+   poly([4,-8,8,1,7,9,1,18,4,4],hot);end()
+  })
+ }else if(id===1){
+  mirror(()=>{
+   at(2,1,.94+.06*beat,1);c.rotate(.14*beat)
+   poly([1,-8,8,-25,29,-32,26,-12,15,0,26,6,22,22,9,28,1,11],grad(-26,50,hot,'#216c55','#b754a2'),ink,1.6)
+   poly([3,-5,11,-20,25,-26,17,-13,6,-3],ink)
+   poly([6,-6,19,-21,12,-7],f)
+   oval(15,12,6,8,'#303247',hot,1.5);oval(15,11,2,5,f)
+   end()
+  })
+  oval(0,3,8,20,'#732765',ink,2)
+  for(let j=0;j<3;j++)oval(0,12-j*7,5,3,hot,ink,1)
+  oval(0,-11,10,8,ink,f,1.5)
+  mirror(()=>{poly([3,-14,13,-29,8,-12],hot,ink);oval(4,-10,2.8,4,hot)})
+ }else if(id===2){
+  for(let j=0;j<4;j++)oval(Math.sin(j+clock*4)*4,-22+j*7,15+j*3,10,'#b24020',ink,1.7)
+  oval(0,4,26,25,grad(-20,50,hot,'#9a2e1e'),ink,1.7)
+  oval(0,4,21,21,'#381331',ink,1.4)
+  for(let j=0;j<16;j++){
+   at(0,4);c.rotate(j*Math.PI/8+clock*.5)
+   poly([-4,-22,3,-22,1,-10+beat*2],'#ffdfaa',ink,1)
+   poly([-2,-12,2,-12,0,-7],hot);end()
+  }
+  glow(0,4,10,'#ff4220')
+ }else if(id===3){
+  desertBug(0,0,1.13,id,clock*9,hit)
+  mirror(()=>{
+   poly([0,-19,19,-30,26,-12,19,1,5,5],grad(-30,33,'#d99673','#603548','#161329'),ink,1.4)
+   poly([19,-24,9,-6,18,-11,6,3],null,hot,2)
+   poly([16,0,26,-6,29,9,22,24,9,32,18,16],grad(0,29,'#ffd372','#fff6ce','#fd8047'),ink,1.8)
+   oval(5,8,3.5,1.7,hot)
+  })
+  poly([-5,-12,0,-26,5,-12,0,5],hot,ink)
+ }else{
+  mirror(()=>{
+   for(let j=0;j<3;j++)poly([7,5,17,-24+j*9,29,-34+j*18+beat*3,22,-6+j*10],grad(-23,45,hot,'#5b2074',f),ink,1.3)
+   poly([9,7,26,16,13,32,16,19,4,12],hot,ink,1.4)
+  })
+  desertBug(0,0,.95,id,clock*9,hit,true)
+  halo(0,-9,17,hot,clock*.9)
+ }
+ end()
+}
 function bug(x,y,s,k,phase,hit){
+ if(k>=4)return desertBug(x,y,s,k-4,phase,hit)
+
  at(x,y,s)
  let gold=k===4,body=hit?'#fff3cd':gold?'#c33442':'#ec233c',hot=gold?'#ffca58':k===1?'#bdff49':'#ff8351'
  oval(0,9,21,11,'#04142188')
@@ -625,9 +882,9 @@ function bugSheet(k){
  })
 }
 function swarm(l,z,k,hp,hit=false){
- let big=k===4
+ let big=k===9
  at(X(l,z),H(z),S(z))
- if(big){glow(4,0,78,'#ff322e88');bug(4,0,2.13,4,clock*12,hit)}
+ if(big)drawChief(0,0,2.09,level,hit,boss.stage===1)
  else{
   const sheet=bugFrames[k]||(bugFrames[k]=bugSheet(k))
   for(let j=0;j<6;j++){
@@ -914,103 +1171,52 @@ function machine(t,x,y,s,fire=false,weapon=0,stride=Math.sin(clock*16)){
  })
  end()
 }
-// 缓存僚机和小尺寸标记，队长以外的每名幸存者分列两翼。
-const escorts=forms.map((form,t)=>{
- if(!t)return null
- let icon=document.createElement('canvas'),mini=document.createElement('canvas'),main=c
- icon.width=icon.height=192
- c=icon.getContext('2d');c.lineJoin='round'
- machine(t,96,100,1.85)
- mini.width=16;mini.height=20;c=mini.getContext('2d')
- rect(0,4,16,13,D);rect(3,0,10,20,D)
- rect(1,6,14,7,'#527084');rect(4,2,8,14,'#13243c')
- rect(5,4,6,5,form.color)
- c=main
- return {icon,mini}
-})
-// 只缓存当前机型的步态和开火状态，光环、尾焰和浮动独立更新。
-const chassis=[]
-let chassisKey=-1
-function leader(t,y,s,fire,weapon){
- const key=t*guns.length+weapon
- if(key!==chassisKey){
-  chassisKey=key
-  for(const item of chassis)if(item)item.ready=false
- }
- const stride=t===1||t===5?Math.round(Math.sin(clock*16)):0
+// 按机种缓存步态和射击帧，同批所有机甲共享贴图。
+const chassis=forms.map(()=>[])
+let chassisWeapon=-1
+function robot(t,x,y,s,fire,weapon,offset){
+ const stride=t===1||t===5?Math.round(Math.sin(clock*16+offset)):0
  const index=(stride+1)*2+Number(fire)
- const item=chassis[index]||(chassis[index]={})
+ const item=chassis[t][index]||(chassis[t][index]={})
  if(!item.ready){
-  item.image=bake(124,140,2,()=>machine(t,0,0,1,fire,weapon,stride),62,80,item.image)
+  item.image=bake(124,140,1.5,()=>machine(t,0,0,1,fire,weapon,stride),62,80,item.image)
   item.ready=true
  }
- at(0,y,s)
- if(weapon){
-  const edge=guns[weapon].color
-  halo(0,0,45,edge+'aa',clock*.85)
-  mirror(()=>{
-   const tip=48+Math.sin(clock*23)*4
-   poly([17,6,34,12,24,tip,20,29,13,38],grad(8,42,edge,'#ffffffaa',edge+'00'))
-   glow(24,23,25,edge+'86')
-  })
- }
- c.drawImage(item.image,-62,-80,124,140);end()
-}
-// 同一队形只绘制一次。仅在进化或人数变化时刷新同一块缓冲画布。
-const wingLayer=document.createElement('canvas')
-let wingCount=0,wingTier=0
-function paintWings(n,t){
- for(let side of [-1,1]){
-  let m=side<0?Math.floor(n/2):Math.floor((n-1)/2)
-  if(!m)continue
-  let cols=Math.max(1,Math.round(Math.sqrt(Math.floor(n/2)*.36))),rows=Math.ceil(m/cols)
-  let dx=41/cols,dy=106/rows,small=dx<9,size=Math.min(dx,dy)*1.12
-  let image=small?escorts[t].mini:escorts[t].icon
-  for(let i=0;i<m;i++){
-   let x=side*(39+dx*(.5+i%cols)),y=(Math.floor(i/cols)+.5)*dy-51
-   if(small)c.drawImage(image,x-dx/2,y-dy*.58,dx,dy*1.16)
-   else c.drawImage(image,x-size/2,y-size/2,size,size)
-  }
- }
-}
-function armorSquad(n,fire){
- let t=p.tier,f=forms[t].color
- at(X(p.x,P),H(P)-42)
- oval(0,8,84,56,'#04131d89',f+'80',1.5)
- if(n!==wingCount||t!==wingTier){
-  bake(174,128,2,()=>paintWings(n,t),87,64,wingLayer)
-  wingCount=n;wingTier=t
- }
- c.drawImage(wingLayer,-87,-64,174,128)
- let pulse=Math.max(0,(p.up-1.25)/.55)
- if(pulse>0){
-  c.globalAlpha=pulse
-  oval(0,0,105-55*pulse,82-44*pulse,null,f,4)
-  c.globalAlpha=1
- }
- leader(t,2+Math.sin(clock*8)*1.8,(t===5?1.1:1)+.18*pulse,fire,p.gun)
- if(p.shield)oval(0,0,88,66,'#5bffff14',A,2)
- end()
+ c.drawImage(item.image,x-62*s,y-80*s,124*s,140*s)
 }
 function squad(){
- let n=p.count,fire=p.muzzle>0
+ const n=p.teams.length,fire=p.muzzle>0
  if(!n)return
- if(p.tier){armorSquad(n,fire);return}
- if(n===1){hero(p.x,P,1.31,p.shield,fire);return}
- let cols=Math.round(Math.sqrt(n*1.23)),lines=Math.ceil(n/cols)
- let dx=149/cols,dy=103/lines,size=Math.min(1.04,dx/61,dy/48)
- at(X(p.x,P),H(P)-38)
- oval(0,6,84,60,'#04131d61','#4de2ef65',1.5)
- for(let j=0;j<lines;j++){
-  let width=Math.min(cols,n-j*cols)
-  for(let i=0;i<width;i++){
-   let x=(i-(width-1)/2)*dx
-   let y=(j-(lines-1)/2)*dy+size*(24+2*Math.sin(clock*16+i+j))+.05*Math.abs(x)
-   c.drawImage(soldier,x-45*size,y-87*size,90*size,118*size)
-   if(fire&&!j)glow(x+15*size,y-79*size,Math.max(3,15*size),'#ffce43de')
+ if(n===1&&!p.front){hero(p.x,P,1.23,p.shield,fire);return}
+ if(chassisWeapon!==p.gun){
+  chassisWeapon=p.gun
+  for(const set of chassis)for(const item of set)if(item)item.ready=false
+ }
+ at(X(p.x,P),H(P)-44)
+ const color=forms[p.front].color
+ oval(0,6,82,55,'#031621a1',color+'99',1.4)
+ if(p.gun)halo(0,4,53,guns[p.gun].color+'77',clock*.8)
+ let cols=Math.min(n,n<4?n:n<=6?3:n<=12?4:5),lines=Math.ceil(n/cols)
+ const dx=154/cols,dy=102/lines
+ for(let row=0;row<lines;row++){
+  const width=Math.min(cols,n-row*cols)
+  for(let j=0;j<width;j++){
+   const index=row*cols+j,t=p.teams[index],main=t===p.front
+   const x=(j-(width-1)/2)*dx,y=(row-(lines-1)*.5)*dy+Math.abs(x)*.10+1.5*Math.sin(clock*9+j)
+   const s=Math.min(dx/101,dy/95,1.04)*(main?1:.8)
+   if(t)robot(t,x,y,s,fire,p.gun,index*2.5)
+   else{
+    const h=Math.min(dx/66,dy/77,1)*(p.front?.67:1)
+    c.drawImage(soldier,x-45*h,y-57*h,90*h,118*h)
+    if(fire)glow(x+15*h,y-48*h,13*h,'#ffce43de')
+   }
   }
  }
- if(p.shield)oval(0,0,89,68,'#5bffff16',A,2)
+ if(p.up>1.25){
+  let pulse=(p.up-1.25)/.55
+  c.globalAlpha=pulse;oval(0,0,106-pulse*56,84-pulse*45,null,color,3);c.globalAlpha=1
+ }
+ if(p.shield)oval(0,0,88,62,'#5bffff14',A,1.7)
  end()
 }
 function diamond(x,y,s,f){
@@ -1053,27 +1259,51 @@ function record(y){
  txt('最高分',183,y,16,'#d1ecef',0,'left');txt(best,251,y,20,Y,0,'left')
 }
 function home(){
- rect(0,0,450,800,grad(0,800,'#021220','#041c2b99','#02383a00','#031c28aa','#02101d'))
- weaponPod({weapon:6,z:.45,hp:9900,max:9900});swarm(1,.44,2,386)
- gate(-1,.61,'+8');swarm(1,.61,0,104)
- for(let i=0;i<2;i++)diamond(173-i*2,443-14*i-clock*67%14,.69,Y)
- hero(-1,.773,1.65,false,Math.sin(clock*26)>0)
- gate(1,.773,'S')
- rect(0,538,450,262,grad(538,262,'#04111e00','#041522f5','#020e19'))
- rect(0,0,450,241,grad(0,241,'#021321','#07303eea','#06223900'))
- at(225,37)
+ const need=Math.round([72,320,930,1700,3500][level]*mission.scale)
+ rect(0,0,450,800,grad(0,800,'#22152a','#5f342500','#04152299','#020e19'))
+ weaponPod({weapon:level+1,z:.443,hp:need,max:need})
+ swarm(1,.437,level+4,Math.round(120*mission.scale))
+ gate(-1,.61,'+8')
+ drawChief(X(1,.61),H(.61)-17,1.96,level)
+ rect(0,382,450,418,grad(382,418,'#04111e00','#061624','#020e19','#020e19','#020e19'))
+ rect(0,0,450,234,grad(0,234,'#241427','#3c2537dd','#ae543300'))
+ glow(225,90,132,'#ff924571')
+ oval(225,94,74,74,grad(25,138,'#ffde87','#ea6e42','#84293800'))
+ at(225,93);c.rotate(-.22);oval(0,0,147,17,null,'#ffdfa77a',3);end()
+ at(225,35)
  mirror(()=>{
-  for(let j=0;j<3;j++)poly([47+j*13,-7,58+j*13,-7,51+j*13,7,40+j*13,7],A)
-  rect(91,-1,51,2,'#57dfe8')
- });txt('星 际',0,0,25,A);end()
- at(221,96,1.12,1.04);c.transform(1,0,-.13,1,0,0)
- txt('虫群防线',0,6,72,'#008cab',13)
- txt('虫群防线',0,0,72,grad(-38,78,'#fff','#e6fcff','#6aeaff'),7);end()
- box(132,145,186,33,'#042130ec','#4fcedb')
- txt('机甲与武器图鉴',219,161,16,A);arrow(296,161,.55,A)
- record(610);primary(648,'开始战斗')
- txt(isTouch?'轻触左半屏或右半屏换道，也可左右拖动':'A / D  或  ← / →  换道    ·    触屏左右拖动',225,748,isTouch?17:15,'#d6edf2')
- txt('左路射击解锁武器  /  右路消灭虫群  /  蓝门增员',225,776,isTouch?15:13,'#afcfda')
+  for(let j=0;j<3;j++)poly([47+j*13,-7,58+j*13,-7,51+j*13,7,40+j*13,7],Y)
+  rect(91,-1,51,2,'#ffcc7c')
+ });txt('星 际',0,0,24,'#fff2bb',4);end()
+ at(221,94,1.12,1.04);c.transform(1,0,-.13,1,0,0)
+ txt('虫群防线',0,6,72,'#b4532c',13)
+ txt('虫群防线',0,0,72,grad(-38,78,'#fff','#fff0cc','#ffb44e'),7);end()
+ box(99,145,252,34,'#261729ee','#ffba5e')
+ txt('第一章    /    荒漠星球',225,162,18,'#ffda86')
+ box(19,443,412,189,'#071a2cf7','#87684c',17)
+ txt('1-'+(level+1)+'   '+mission.name,38,473,22,Y,0,'left')
+ box(298,454,116,36,'#123447','#477086')
+ txt('进化图鉴',349,472,15,A);arrow(399,472,.43,A)
+ rect(69,530,312,3,'#274352')
+ rect(69,530,Math.min(4,cleared)*78,3,G)
+ for(let i=0;i<5;i++){
+  let x=69+i*78,f=i===level?Y:i<cleared?G:i===cleared?A:'#61778c'
+  if(i===level)glow(x,531,34,'#ffbc3855')
+  box(x-24,509,48,44,i===level?'#ffc455':'#0c2236',f,10)
+  if(i>cleared){
+   oval(x,528,6,8,null,f,2);rect(x-10,527,20,14,f);rect(x-1,532,2,5,D)
+  }else{
+   txt('0'+(i+1),x,531,20,i===level?D:f)
+   if(i<cleared)poly([x+11,546,x+15,551,x+25,538],null,G,4)
+  }
+ }
+ if(lockedTime>0)txt('先完成上一关解锁',225,579,17,Y)
+ else txt('新敌人  '+mission.mob+'     /     首领  '+mission.chief,225,579,16,'#ffe4b3')
+ txt(mission.tip,225,607,15,'#afd2e4')
+ primary(648,level<cleared?'重玩本关':'开始战斗')
+ txt(isTouch?'轻触左右半屏或拖动换道':'A / D  或  ← / →  换道    ·    空格暂停',225,743,16,'#d6edf2')
+ txt('左路打武器舱   /   右路清虫群   /   蓝门增员',225,766,15,'#afcfda')
+ txt('最高分  '+best,225,788,14,Y)
 }
 function drawGuide(){
  rect(0,0,450,800,grad(0,800,'#092538','#020e1a','#061927'))
@@ -1082,7 +1312,7 @@ function drawGuide(){
   box(26+180*i,21,174,44,active?'#144557':'#081522',active?A:'#426579')
   txt(i?'进阶武器':'机械进化',113+180*i,43,19,active?A:'#aec7d4')
  }
- txt(armory?'射击左路武器舱，耐久归零自动装备':'达到人数自动进化，减员不会降阶',225,91,15,'#aed2dd')
+ txt(armory?'射击左路武器舱，耐久归零自动装备':'人数达标解锁，整批进化，余员继续参战',225,91,15,'#aed2dd')
  if(armory){
   for(let i=1;i<=6;i++){
    let w=guns[i],y=159+86*(i-1),active=mode!=='home'&&i===p.gun
@@ -1096,21 +1326,21 @@ function drawGuide(){
   txt('同款再击破一次可强化，充能满 100 触发双倍齐射',225,657,14,Y)
  }else{
  forms.forEach((f,i)=>{
-  let y=161+91*i,active=mode!=='home'&&i===p.tier
+  let y=161+91*i,active=mode!=='home'&&p.groups[i]>0
   box(24,y-41,402,81,active?'#193b51':'#0b2133',active?f.color:'#22445c',11)
   rect(26,y-22,3,44,f.color)
   if(i)machine(i,76,y+3,.78)
   else c.drawImage(soldier,44,y-43,62,81)
-  txt(f.name,130,y-13,19,f.color,0,'left')
+  txt(f.name+(active?' ×'+p.groups[i]:''),130,y-13,18,f.color,0,'left')
   txt(bonuses(f),130,y+15,14,'#d2e9f4',0,'left')
-  txt(f.need+' 人',405,y-12,18,'white',0,'right')
-  txt(active?'当前':i?'第 '+i+' 阶':'初始',405,y+15,14,active?f.color:'#92aaba',0,'right')
+  txt(i?f.need+'人解锁':'初始',407,y-12,15,'white',0,'right')
+  txt(i?f.batch+'人 / 台':'单兵',407,y+15,14,active?f.color:'#92aaba',0,'right')
  })
  }
  primary(690,mode==='home'?'返回首页':'返回')
 }
 function evolutionHud(){
- let f=forms[p.tier],to=forms[p.tier+1],x=X(p.x,P)
+ let f=forms[p.front],to=forms[p.tier+1],x=X(p.l,P)
  box(x-58,706,116,36,'#031727f5',f.color)
  txt(p.count+' 人',x,724,21,red>0?R:Y,2)
  let other=X(-p.l,P)
@@ -1118,8 +1348,8 @@ function evolutionHud(){
  if(chain>0&&combo>=2)txt(combo+' 连击',other,p.gun?652:723,21,Y,5)
  rect(0,748,450,52,'#031422f5')
  rect(0,748,450,1,'#537283')
- txt(f.name,18,769,17,f.color,0,'left')
- txt(to?to.need+' 人进化为'+to.name:'已达最高阶',432,769,15,'#e0f4ff',0,'right')
+ txt(f.name+' ×'+(p.groups[p.front]||0),18,769,16,f.color,0,'left')
+ txt(to?to.need+'人解锁'+to.name:'全机型已解锁',432,769,15,'#e0f4ff',0,'right')
  bar(18,786,414,5,to?p.count/to.need:1,f.color)
  if(p.gun){
   let hue=guns[p.gun].color
@@ -1133,8 +1363,8 @@ function evolutionHud(){
   let hue=weapon?guns[p.gun].color:f.color
   c.globalAlpha=Math.min(1,Math.max(p.up,p.reward)*3)
   box(76,78,298,62,'#03192af2',hue,12)
-  txt(weapon?(p.enhanced?'强化 · ':'装备 · ')+gunName():'进化 · '+f.name,225,97,20,hue)
-  txt(weapon?'每轮充能 '+chargeRate()+'  ·  满能双倍伤害':bonuses(f),225,123,15)
+  txt(weapon?(p.enhanced?'强化 · ':'装备 · ')+gunName():'进化 · '+forms[p.tier].name+' ×'+p.groups[p.tier],225,97,20,hue)
+  txt(weapon?'每轮充能 '+chargeRate()+'  ·  满能双倍伤害':forms[p.tier].batch+' 人一台  ·  '+bonuses(forms[p.tier]),225,123,14)
   c.globalAlpha=1
  }
 }
@@ -1146,15 +1376,15 @@ function hud(){
  txt('幸存人数',18,19,14,G,0,'left')
  txt(p.count,18,45,25,red>0?R:'white',0,'left')
  if(p.shield)txt('盾 '+p.shield,114,43,15,A)
- txt(boss?'雷兽':'波次 '+wave+'/6',202,21,16,A)
+ txt('1-'+(level+1)+(boss?'  首领':'  波次 '+wave+'/6'),203,21,14,A)
  for(let i=0;i<6;i++)rect(160+15*i,38,12,10,i<wave?A:'#305269')
  txt('得分',293,19,13,Y);txt(score,293,44,19)
  if(boss&&boss.life){
   rect(28,71,394,39,'#041320dd');bar(38,96,374,8,boss.hp/boss.max,R)
-  txt('雷兽    '+boss.hp+' / '+boss.max,225,84,16)
+  txt(mission.chief+(plated(boss)?' · 重甲':'')+'    '+boss.hp+' / '+boss.max,225,84,16)
  }
  if(warning>0){
-  rect(0,305,450,72,'#650b1edb');txt('警报   /   雷兽来袭',225,340,28,'white',3)
+  rect(0,296,450,88,'#650b1edb');txt(mission.chief+'来袭',225,322,26,'white',3);txt(mission.tip,225,360,16,'#ffedaf')
  }
  evolutionHud()
 }
@@ -1162,9 +1392,10 @@ function overlay(){
  let stop=mode==='pause',win=mode==='win',f=stop?A:win?Y:R
  rect(0,0,450,800,'#02101abc')
  box(35,139,380,538,'#041927f5',f,24)
- txt(stop?'战斗暂停':win?'防线守住了':'防线失守',225,184,34,f)
+ txt('1-'+(level+1)+'   '+mission.name+'   ·   '+elapsed.toFixed(1)+' 秒',225,161,14,'#c4d7eb')
+ txt(stop?'战斗暂停':win?(level===4?'荒漠星球通关':'据点已攻克'):'防线失守',225,190,27,f)
  box(108,213,234,32,'#09263c','#345267')
- txt(forms[p.tier].name+'  ·  '+gunName(),219,229,15,forms[p.tier].color)
+ txt('编队图鉴  ·  '+gunName(),219,229,15,forms[p.tier].color)
  arrow(321,229,.48,A)
  let list=['幸存人数','最多人数','击杀敌群','击破武器舱','通过门数','得分'],values=[p.count,p.peak,kills,p.opened,gates,score]
  for(let i=0;i<list.length;i++){
@@ -1172,32 +1403,47 @@ function overlay(){
   txt(list[i],85,264+i*32,17,'#b0d4df',0,'left')
   txt(values[i],365,264+i*32,21,i===0?f:'white',0,'right')
  }
- record(484);primary(533,stop?'继续战斗':'重新开始')
- if(stop)txt('重新开始',225,636,18)
- else txt('作战时间  '+elapsed.toFixed(1)+' 秒',225,636,16,A)
+ record(484)
+ primary(533,stop?'继续战斗':win?(level===4?'返回章节':'下一关'):'重试本关')
+ txt('重玩本关',144,633,16,'#c2dee6')
+ txt('关卡选择',306,633,16,A)
+
 }
 function field(){
- if(boss&&boss.life&&(boss.stage===1||boss.stage===2)){
+ if(boss&&boss.life&&(boss.stage===1||boss.stage===2||boss.stage===4)){
   let l=boss.l
   poly([X(l,boss.z),H(boss.z),X(l,P)-84,H(P),X(l,P)+84,H(P)],'#ff283357',R,2)
-  txt('冲撞',X(l,.7),H(.7),24,R,4)
+
  }
  for(let i=units.length-1;i>=0;i--){
   let e=units[i];if(!e.life)continue
   if(e.weapon)weaponPod(e)
   else if(e.gate)gate(e.l,e.z,e.k)
-  else swarm(e.l,e.z,e.k,e.hp,e.hit>0)
+  else if(e.buried){
+   const x=X(1,e.z),y=H(e.z)
+   oval(x,y,50,18,'#ba633c',Y,2);oval(x,y,34+4*Math.sin(clock*13),11,'#763835',Y)
+   txt('潜地',x,y,15,'white',3)
+  }else{
+   swarm(e.l,e.z,e.k,e.hp,e.hit>0)
+   if(e!==boss&&e.k>=4&&e.z>.2)txt(campaign[e.k-4].mob+(plated(e)?' · 甲':''),X(1,e.z),H(e.z)+48*S(e.z),14,'#ffe297',3)
+  }
  }
  for(let b of shots){
   if(!b.kind&&units.some(e=>e.l===b.l&&((e.gate&&b.z<=e.z&&b.z>e.z-.068)||(e.weapon&&Math.abs(b.z-e.z)<.055))))continue
   let x=X(b.l,b.z)+b.off*S(b.z),y=H(b.z)
   if(!b.kind&&b.total===1)x+=19*clamp((b.z-.57)*4,0,1)
-  let color=b.kind===2?'#afff27':b.kind?R:b.tier&&b.off?forms[b.tier].color:Y
+  let color=b.kind===3?'#e183ff':b.kind===2?'#afff27':b.kind?R:b.tier&&b.off?forms[b.tier].color:Y
   if(b.gun)energyShot(x,y,S(b.z),b)
   else diamond(x,y,S(b.z)*(b.kind===2?1.6:.86),color)
  }
  let x=X(p.x,P),y=H(P)
  squad()
+ if(boss&&boss.life&&warning<=0){
+  if([1,2,4].includes(boss.stage)){
+   txt(boss.label,X(1,.68),H(.68),19,'#ff9986',4)
+   txt('左路躲避',X(-1,.68),H(.68),17,A,4)
+  }else if(p.l===-1)txt('右路反击  →',X(-1,.68),H(.68),17,Y,4)
+ }
  if(p.flash>0)glow(x,y-42,124,'#69fffb99')
  for(let a of fx){c.globalAlpha=Math.min(1,a.life*5);rect(a.x,a.y,4,6,a.f)}
  for(let a of pops){c.globalAlpha=Math.min(1,a.life*4);txt(a.v,a.x,a.y,a.n,a.f,3)}
@@ -1246,7 +1492,7 @@ function frame(ms){
   if(isTouch)tune(dt)
   acc+=dt;while(acc>=1/60&&mode==='play'){step(1/60);acc-=1/60}
  }else acc=0
- if(mode==='home'){scroll+=dt*.038;clock+=dt}
+ if(mode==='home'){scroll+=dt*.038;clock+=dt;lockedTime-=dt}
  if(mode==='play')clock+=dt
  c.setTransform(cv.width/450,0,0,cv.height/800,0,0)
  c.lineJoin='round'
