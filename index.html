@@ -335,6 +335,14 @@ function finish(win){
  try{localStorage.bridgeBest=best;localStorage.duneChapter1=cleared}catch{}
  if(win)chime();else boom()
 }
+function loseCrew(lost,trap=false){
+ p.count-=lost
+ p.missing+=lost;regroup()
+ red=.28;shake=6;combo=chain=0;tone(183,38,.24,.11,'sawtooth')
+ burst(X(p.x,P),H(P)-40,R,12)
+ pop(X(p.x,P),H(P)-95,(trap?'陷阱 ':'')+'−'+lost+' 人',R,24)
+ if(!p.count)finish(false)
+}
 // 敌方攻击按本局最大队伍人数折算，护盾每点可保护一人。
 function hurt(percent){
  const lateDamage=boss?1:1+Math.max(0,wave-3)*.06
@@ -347,14 +355,25 @@ function hurt(percent){
   tone(520,260,.1,.08)
   return
  }
- p.count-=lost
- p.missing+=lost;regroup()
- red=.28;shake=6;combo=chain=0;tone(183,38,.24,.11,'sawtooth')
- burst(X(p.x,P),H(P)-40,R,12)
- pop(X(p.x,P),H(P)-95,'−'+lost+' 人',R,24)
- if(!p.count)finish(false)
+ loseCrew(lost)
 }
 // 门
+// 在指定数量的普通排之后插入整排陷阱。正数为固定减员，另一侧人数减半。
+const trapsByLevel=[
+ {10:[50,'÷2']},
+ {10:['÷2',50],20:[50,'÷2']},
+ {10:[60,'÷2'],21:['÷2',60]},
+ {9:['÷2',25],13:[50,'÷2'],20:['÷2',70]},
+ {13:[50,'÷2'],17:['÷2',50],21:[60,'÷2']}
+]
+function survivorsAfter(penalty){
+ return penalty==='÷2'?Math.floor(p.count/2):Math.max(0,p.count-penalty)
+}
+function resolveTrap(e){
+ const penalty=e.trap[p.l<0?0:1]
+ gates++
+ loseCrew(p.count-survivorsAfter(penalty),true)
+}
 const buffs={H:'救援',S:'护盾 +30',F:'急速 6秒'}
 function collect(e){
  let k=e.k,msg=buffs[k]||k
@@ -398,6 +417,7 @@ function stageRows(){
    r[1][1]=Math.round(r[1][1]*mission.scale*hpBoost)
   }
  }
+ for(const [index,options] of Object.entries(trapsByLevel[level]))list[index].trap=options
  return list
 }
 function spawn(l,v,z=0){
@@ -411,6 +431,13 @@ function waves(dt){
  if(row<rows.length){
   next-=dt
   if(next<=0){
+   const trap=rows[row].trap
+   if(trap){
+    units.push({gate:true,trap,z:0,life:1})
+    rows[row].trap=null
+    next=1.65/mission.speed
+    return
+   }
    wave=1+Math.floor(row/4)
    let r=rows[row++]
    spawn(-1,r[0]);spawn(1,r[1]);next=(2.68-.15*(wave-1))/mission.speed
@@ -471,7 +498,8 @@ function enemy(e,d,v){
   if(e.weapon)e.hit-=d
   if(e.z>=P){
    e.life=0
-   if(e.gate&&e.l===p.l)collect(e)
+   if(e.trap)resolveTrap(e)
+   else if(e.gate&&e.l===p.l)collect(e)
    if(e.weapon)pop(X(-1,P),H(P)-118,'未解锁','#cedaea',17)
   }
   return
@@ -688,6 +716,38 @@ function gate(l,z,k){
  }
  const s=S(z)
  c.drawImage(image,X(l,z)-68*s,H(z)-60*s,136*s,76*s)
+}
+function trapGate(e){
+ const s=S(e.z),y=H(e.z)
+ at(225,y,s)
+ const lift=Math.max(0,(y-548)/s)
+ for(let x of [-130,-3,124]){
+  rect(x,-lift-12,6,lift+16,'#281421')
+  rect(x+1,-lift-10,3,lift+12,R)
+ }
+ rect(-130,-2,260,4,R)
+ c.translate(0,-lift)
+ box(-131,-90,262,89,'#230f1a','#ff7266',6)
+ for(let i=0;i<16;i++){
+  const x=-128+i*16
+  poly([x,-75,x+6,-87,x+14,-87,x+8,-75],Y)
+ }
+ box(-70,-96,140,25,'#86142d','#ffad80',4)
+ txt('陷阱 · 必选一侧',0,-83,15,'white',2)
+ const redPanel=grad(-69,63,'#ff483a','#b20835','#620f26')
+ for(let i=0;i<2;i++){
+  const side=i?1:-1,k=e.trap[i],left=survivorsAfter(k),active=side===p.l
+  at(side*66,0)
+  box(-61,-68,122,63,redPanel,active?Y:'#ff827d',6)
+  if(active){
+   poly([-61,-62,-55,-68,61,-68,61,-11,55,-5,-61,-5,-61,-62],null,Y,3)
+   for(let d of [-1,1])arrow(49*d,-45,-d*.63,Y)
+  }
+  txt(k==='÷2'?k:'−'+k,0,-45,32,'white',4)
+  txt(left?'剩 '+left+' 人':'全灭',0,-17,16,active?Y:'white',3)
+  end()
+ }
+ end()
 }
 function paintGate(k){
  let green=!!buffs[k],f=green?G:A
@@ -1431,7 +1491,8 @@ function field(){
  }
  for(let i=units.length-1;i>=0;i--){
   let e=units[i];if(!e.life)continue
-  if(e.weapon)weaponPod(e)
+  if(e.trap)trapGate(e)
+  else if(e.weapon)weaponPod(e)
   else if(e.gate)gate(e.l,e.z,e.k)
   else if(e.buried){
    const x=X(1,e.z),y=H(e.z)
@@ -1443,7 +1504,8 @@ function field(){
   }
  }
  for(let b of shots){
-  if(!b.kind&&units.some(e=>e.l===b.l&&((e.gate&&b.z<=e.z&&b.z>e.z-.068)||(e.weapon&&Math.abs(b.z-e.z)<.055))))continue
+  if(!b.kind&&units.some(e=>e.trap?b.z<=e.z&&H(b.z)>Math.min(H(e.z),548)-100*S(e.z):
+   e.l===b.l&&((e.gate&&b.z<=e.z&&b.z>e.z-.068)||(e.weapon&&Math.abs(b.z-e.z)<.055))))continue
   let x=X(b.l,b.z)+b.off*S(b.z),y=H(b.z)
   if(!b.kind&&b.total===1)x+=19*clamp((b.z-.57)*4,0,1)
   let color=b.kind===3?'#e183ff':b.kind===2?'#afff27':b.kind?R:b.tier&&b.off?forms[b.tier].color:Y
