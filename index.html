@@ -392,6 +392,30 @@ function collect(e){
  burst(X(e.l,P),H(P)-30,buffs[k]?G:A,30)
  pop(X(e.l,P),H(P)-119,msg,buffs[k]?G:Y,24)
 }
+// 仅在开局抽取一次。按优先选倍增、加人、固定减员的路线累计偏差，避免好运连续翻倍。
+function rollGates(list){
+ let drift=0
+ function roll(base,sign){
+  const spread=Math.floor(base/8)
+  const offset=Math.floor(rand()*(2*spread+1))-spread
+  if(!sign)return base+offset
+  const limit=base<24?2:base<40?4:8
+  const target=clamp(drift+sign*offset,-limit,limit)
+  const change=clamp(target-drift,-spread,spread)
+  drift+=change
+  return base+sign*change
+ }
+ for(let i=1;i<list.length;i++){
+  const row=list[i]
+  if(row.trap)row.trap=row.trap.map(k=>typeof k==='number'?roll(k,-1):k)
+  const double=row.includes('x2')
+  if(double)drift*=2
+  for(let j=0;j<2;j++){
+   const k=row[j]
+   if(typeof k==='string'&&k[0]==='+')row[j]='+'+roll(Number(k),double?0:1)
+  }
+ }
+}
 // 固定路线。左侧数字为武器舱耐久，右侧数组为 [虫群种类, 总生命]，字符串为门。
 function stageRows(){
  const list=[
@@ -418,6 +442,7 @@ function stageRows(){
   }
  }
  for(const [index,options] of Object.entries(trapsByLevel[level]))list[index].trap=options
+ rollGates(list)
  return list
 }
 function spawn(l,v,z=0){
