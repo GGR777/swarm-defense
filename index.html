@@ -153,15 +153,15 @@ function sound(){
 // 第一章：各关独立开局，按顺序解锁。阵容为第 1 至 6 波的新怪与旧怪组合。
 const campaign=[
  {name:'赤沙前哨',mob:'沙钳虫',chief:'赤钳蝎王',hp:41000,drops:[1,1,1,2,2,2],shield:30,scale:.56,speed:.88,
-  tip:'红线亮起后，向左躲开钳击',roster:[4,0,4,1,4,0],sand:['#ffdc8d','#d67835','#863d27','#522837']},
+  tip:'红区锁定后换道，追击侧跳的蝎王',roster:[4,0,4,1,4,0],sand:['#ffdc8d','#d67835','#863d27','#522837']},
  {name:'琥珀盐湖',mob:'毒翼蛾',chief:'瘴翼虫母',hp:55000,drops:[1,1,2,2,3,3],shield:26,scale:.70,speed:.92,
-  tip:'躲开毒雨，趁虫母收翅时反击',roster:[5,0,2,5,4,5],sand:['#ffecb6','#df9e51','#915442','#3a4756']},
+  tip:'避开毒雨，跟上横飞的虫母反击',roster:[5,0,2,5,4,5],sand:['#ffecb6','#df9e51','#915442','#3a4756']},
  {name:'流砂裂谷',mob:'潜沙虫',chief:'深渊沙蠕',hp:71000,drops:[2,2,3,3,4,4],shield:22,scale:.83,speed:.96,
-  tip:'沙蠕潜地时无法命中，留意突袭',roster:[6,4,5,6,3,6],sand:['#ffbd7d','#cf5f3a','#893244','#432543']},
+  tip:'避开破沙突袭，狂暴时小心二次扑击',roster:[6,4,5,6,3,6],sand:['#ffbd7d','#cf5f3a','#893244','#432543']},
  {name:'熔岩矿坑',mob:'玄岩甲虫',chief:'熔岩雷兽',hp:90000,drops:[3,3,4,4,5,5],shield:18,scale:.96,speed:1,
-  tip:'集火破甲，避开连续冲撞',roster:[7,6,3,7,5,7],sand:['#ffa046','#ac412b','#59263a','#251c32']},
+  tip:'两次冲撞分别锁定，换道后再看红区',roster:[7,6,3,7,5,7],sand:['#ffa046','#ac412b','#59263a','#251c32']},
  {name:'日蚀母巢',mob:'电弧蛛',chief:'日蚀女皇',hp:110000,drops:[4,4,5,5,6,6],shield:15,scale:1.12,speed:1.02,
-  tip:'电弧齐射与俯冲交替出现',roster:[8,7,6,8,5,8],sand:['#ffc578','#d67553','#70406a','#261937']}
+  tip:'躲开电弧后立刻换道，避开追踪俯冲',roster:[8,7,6,8,5,8],sand:['#ffc578','#d67553','#70406a','#261937']}
 ]
 let cleared=0,level=0,mission,rows,lockedTime=0
 try{cleared=clamp(parseInt(localStorage.duneChapter1,10)||0,0,campaign.length)}catch{}
@@ -345,17 +345,25 @@ function loseCrew(lost){
 }
 // 敌方攻击按本局最大队伍人数折算，护盾每点可保护一人。
 function hurt(percent){
+ if(boss)boss.cleanDodge=false
  const lateDamage=boss?1:1+Math.max(0,wave-3)*.06
  const pressure=(elapsed<20?.55:1)*(.65+.0875*level)*lateDamage
  let n=Math.max(1,Math.round(p.peak*percent*pressure/100*(1-p.armor/100)))
- let blocked=Math.min(p.shield,n),lost=Math.min(p.count,n-blocked)
+ absorbHit(n)
+}
+// 护盾逐人抵挡。漏怪损失按虫种和出场波次确定，不受站位、队伍峰值或装甲影响。
+function absorbHit(n,breach=false){
+ const blocked=Math.min(p.shield,n),lost=Math.min(p.count,n-blocked)
  p.shield-=blocked
- if(!lost){
-  pop(X(p.x,P),H(P)-88,'护盾 −'+blocked,A,18)
-  tone(520,260,.1,.08)
-  return
+ if(blocked||breach){
+  const msg=(breach?'漏怪  ':'')+(blocked?'护盾 −'+blocked:'防线被突破')
+  pop(225,H(P)-(lost?147:98),msg,blocked?A:R,18)
  }
- loseCrew(lost)
+ if(lost)loseCrew(lost)
+ else tone(520,260,.1,.08)
+}
+function breachCost(k){
+ return Math.round([6,11,8,12,5,7,10,14,9][k]*[.7,1,1.55,2.2,3.3,4.5][wave-1]*(1+level*.12))
 }
 // 门
 // 在指定数量的普通排之后插入整排陷阱。正数为固定减员，另一侧人数减半。
@@ -449,7 +457,7 @@ function spawn(l,v,z=0){
  if(typeof v==='number'){
   add(units,{l:-1,z,weapon:mission.drops[wave-1],hp:v,max:v,life:1,hit:0},28)
  }else if(Array.isArray(v)){
-  add(units,{l:1,z,k:v[0],hp:v[1],max:v[1],life:1,cd:v[0]===5?1.4:0,hit:0},28)
+  add(units,{l:1,z,k:v[0],breach:breachCost(v[0]),hp:v[1],max:v[1],life:1,cd:v[0]===5?1.4:0,hit:0},28)
  }else add(units,{l,z,gate:true,k:v,life:1},28)
 }
 function waves(dt){
@@ -470,51 +478,88 @@ function waves(dt){
  }else if(!boss&&!units.length){
   // 小队漏掉倍增门时，适当压低首领耐久，仍保留完整的攻击循环。
   const health=Math.round(mission.hp*clamp(.50+p.peak/1200,.55,1))
-  warning=2;boss={k:9,hp:health,max:health,z:0,l:1,cd:2.45,stage:0,life:1,hit:0,cycle:0,buried:false}
+  warning=2;boss={k:9,hp:health,max:health,z:0,l:1,x:1,cd:2.2,stage:0,life:1,hit:0,cycle:0,buried:false,target:1,rage:false}
   units.push(boss);shots.length=0
   for(let i=0;i<3;i++)tone(180,440,.5,.09,'sawtooth',i*.56)
  }
 }
 function salvo(e,kind,count,harm,speed,gap=.058){
- for(let i=0;i<count;i++)add(shots,{l:1,z:e.z-i*gap,kind,harm,speed,off:(i-(count-1)/2)*Math.min(20,74/count),life:1},120)
+ for(let i=0;i<count;i++)add(shots,{l:e.l,z:e.z-i*gap,kind,harm,speed,off:(i-(count-1)/2)*Math.min(20,74/count),life:1},120)
+}
+// 首领战独占桥面。连续坐标用于位移，过中线后切换可命中的车道。
+function moveChief(e,x,z){
+ e.x=x;e.l=x<0?-1:1;e.z=z
+}
+function ease(t){return t*t*(3-2*t)}
+function phase(e,stage,seconds){
+ e.stage=stage;e.cd=e.duration=seconds;e.fromX=e.x;e.fromZ=e.z
+}
+function lockOn(e,follow){
+ if(!follow){e.cycle++;e.cleanDodge=true}
+ e.counter=false
+ e.follow=follow
+ e.target=p.l
+ e.volley=(level===1||level===4)&&!follow
+ e.buried=level===2
+ e.label=['巨钳突进',follow?'毒翼扑击':'腐蚀毒雨',follow?'回身扑杀':'破沙突袭',
+  follow?'折返冲撞':'重甲冲撞',follow?'追踪俯冲':'电弧风暴'][level]
+ const windup=[1.18,1.04,1.02,.96,.92][level]-(e.rage?.14:0)-(follow?.08:0)
+ phase(e,1,windup)
+ tone(follow?270:145,480,windup*.6,.085,'triangle')
+}
+function retreat(e){
+ // 蝎王侧跳，虫母展翅横移，沙蠕从对侧钻出，雷兽和女皇交替撤回。
+ e.exitLane=level===0||level===2||e.cycle%2?-e.target:e.target
+ phase(e,3,level===0?.64:.5)
+}
+function recover(e){
+ const again=!e.follow&&(level>=3||level===2&&e.rage||level===1&&e.cycle%2===0)
+ if(again)lockOn(e,true)
+ else{
+  phase(e,0,[1.5,1.15,1.2,1.32,1.12][level]*(e.rage?.77:1))
+  e.counter=e.cleanDodge
+  if(e.counter)tone(540,930,.14,.055,'triangle')
+ }
 }
 function titan(e,d){
- e.cd-=d
- const rage=e.hp<e.max*.45
+ e.cd=Math.max(0,e.cd-d)
+ if(!e.rage&&e.hp<=e.max*.45){
+  e.rage=true;tone(250,85,.45,.11,'sawtooth')
+  burst(X(e.x,e.z),H(e.z),'#ff822e',18)
+ }
+ const t=e.duration?1-e.cd/e.duration:0
  if(e.stage===0){
-  e.z=Math.min(.445,e.z+d*.27)
-  if(e.cd>0)return
-  e.stage=1;e.cycle++
-  e.volley=level===1||(level===4&&e.cycle%2===1)
-  e.buried=level===2
-  e.label=['巨钳突击','毒雨','破沙突袭','重甲冲撞',e.volley?'雷暴':'俯冲'][level]
-  e.cd=level===0?1.6:rage?.85:1.15
-  tone(140,385,.56,.1)
- }else if(e.stage===1&&e.cd<=0){
+  e.z=Math.min(.425,e.z+d*.27)
+  if(!e.cd)lockOn(e,false)
+ }else if(e.stage===1){
+  // 预警开始即锁定，不会在出手瞬间跟随玩家换道。
+  const u=ease(Math.min(1,t*1.5))
+  const z=level===2?.425+.14*u:.425-.044*Math.sin(Math.PI*t)
+  moveChief(e,e.fromX+(e.target-e.fromX)*u,z)
+  if(e.cd)return
+  e.buried=false
   if(e.volley){
-   salvo(e,level===1?2:3,level===1?4:6,level===1?6:7,level===1?.42:.62,.065)
-   e.stage=4;e.cd=level===1?1.58:1.3
+   const queen=level===4,n=(queen?5:4)+(e.rage?1:0),speed=queen?.86:.7
+   salvo(e,queen?3:2,n,queen?9:10,speed,.074)
+   phase(e,4,(P-e.z+(n-1)*.074)/speed+.05)
    tone(680,120,.29,.09,'triangle')
   }else{
-   e.stage=2;e.buried=false
-   if(level===2){burst(X(1,e.z),H(e.z),Y,30);shake=4}
+   if(level===2){burst(X(e.x,e.z),H(e.z),Y,24);shake=4}
+   phase(e,2,[.47,.38,.30,.37,.32][level]*(e.rage?.84:1))
+   tone(175,48,.3,.12,'sawtooth')
   }
- }else if(e.stage===4&&e.cd<=0){
-  e.stage=0;e.cd=rage?.56:1.05
  }else if(e.stage===2){
-  e.z+=d*[.83,0,1.65,1.05,1.38][level]
-  if(e.z>=P){
-   e.z=P
-   if(p.l===1)hurt([20,0,29,34,38][level])
-   else if(level===3)hurt(3)
-   shake=9;boom();burst(X(1,P),H(P),R,35);e.stage=3
-  }
- }else if(e.stage===3){
-  e.z-=d*.73
-  if(e.z<=.445){
-   e.z=.445;e.stage=0
-   e.cd=level===3&&e.cycle%2===1?.18:rage?1.12:1.85
-  }
+  moveChief(e,e.target,e.fromZ+(P-e.fromZ)*t*(.5+.5*t))
+  if(e.cd)return
+  if(p.l===e.target)hurt([32,31,36,35,41][level]*(e.rage?1.15:1))
+  shake=8;boom();burst(X(e.x,P),H(P),R,26)
+  retreat(e)
+ }else if(e.stage===3||e.stage===4){
+  const u=ease(t),volley=e.stage===4
+  const dest=volley?-e.target:e.exitLane
+  const arc=((level===1||level===4) ? .105 : .055)*Math.sin(Math.PI*t)
+  moveChief(e,e.fromX+(dest-e.fromX)*u,e.fromZ+(.425-e.fromZ)*u-arc)
+  if(!e.cd)recover(e)
  }
 }
 function enemy(e,d,v){
@@ -546,8 +591,8 @@ function enemy(e,d,v){
   e.cd=e.k===8?1.4:2.35
  }
  if(e.z>=(e.k===1?.82:P)){
-  e.life=0;let near=e.l===p.l
-  hurt(near?[14,22,16,20,10,13,19,23,16][e.k]:[7,10,9,12,5,7,9,12,10][e.k])
+  e.life=0
+  absorbHit(e.breach,true)
   boom();burst(X(e.l,e.z),H(e.z),R,22)
  }
 }
@@ -556,15 +601,17 @@ function plated(e){
 }
 function damage(e,b){
  const armor=plated(e)
- e.hp=Math.max(0,e.hp-(armor?Math.ceil(b.dmg/2):b.dmg));e.hit=.055
- let x=X(e.l,e.z),y=H(e.z)
+ const counter=e===boss&&e.counter
+ const multiplier=(counter?1.35:1)*(armor?.5:1)
+ e.hp=Math.max(0,e.hp-Math.ceil(b.dmg*multiplier));e.hit=.055
+ let x=X(e===boss?e.x:e.l,e.z),y=H(e.z)
  burst(x+b.off*S(e.z),y,guns[b.gun].color,3)
  if(b.first)tone(0,0,.05,.045)
  if(e.weapon){
   if(!e.hp)unlockGun(e)
   return
  }
- if(b.first)pop(x+e.l*58,y+8,'−'+(armor?Math.ceil(b.total/2):b.total),armor?A:b.charged?guns[b.gun].color:Y,b.charged?20:15)
+ if(b.first)pop(x+e.l*58,y+8,'−'+Math.ceil(b.total*multiplier),counter?G:armor?A:b.charged?guns[b.gun].color:Y,b.charged?20:15)
  if(e.hp>0)return
  e.life=0;kills++;combo=chain>0?combo+1:1;chain=3.6
  score+=[100,150,200,250,120,180,220,270,300,3000+500*level][e.k]+Math.min(10,combo-1)*25
@@ -1457,7 +1504,7 @@ function hud(){
  txt('得分',293,19,13,Y);txt(score,293,44,19)
  if(boss&&boss.life){
   rect(28,71,394,39,'#041320dd');bar(38,96,374,8,boss.hp/boss.max,R)
-  txt(mission.chief+(plated(boss)?' · 重甲':'')+'    '+boss.hp+' / '+boss.max,225,84,16)
+  txt(mission.chief+(boss.rage?' · 狂暴':plated(boss)?' · 重甲':'')+'    '+boss.hp+' / '+boss.max,225,84,16)
  }
  if(warning>0){
   rect(0,296,450,88,'#650b1edb');txt(mission.chief+'来袭',225,322,26,'white',3);txt(mission.tip,225,360,16,'#ffedaf')
@@ -1485,23 +1532,63 @@ function overlay(){
  txt('关卡选择',306,633,16,A)
 
 }
-function field(){
- if(boss&&boss.life&&(boss.stage===1||boss.stage===2||boss.stage===4)){
-  let l=boss.l
-  poly([X(l,boss.z),H(boss.z),X(l,P)-84,H(P),X(l,P)+84,H(P)],'#ff283357',R,2)
-
+function dangerZone(e){
+ const l=e.target,far=.38,near=P+.018
+ const x=X(l,far),u=X(l,near),a=62*S(far),b=62*S(near)
+ const y=H(far),bottom=H(near)
+ const progress=1-e.cd/e.duration
+ poly([x-a,y,x+a,y,u+b,bottom,u-b,bottom],e.stage===1?'#ff1f3d4d':'#ff233f73','#ff655c',2)
+ for(let i=0;i<4;i++){
+  const z=.48+((i+clock*2.4)%4)*.098
+  at(X(l,z),H(z),S(z))
+  poly([-36,-10,0,2,36,-10,36,-2,0,11,-36,-2],'#ffac8c85')
+  end()
  }
+ if(e.stage===1){
+  const z=.39+.50*progress
+  rect(X(l,z)-60*S(z),H(z),120*S(z),4,'#ffcf8a')
+ }
+}
+function battleCue(e){
+ const danger=e.stage===1||e.stage===2||e.stage===4
+ const lane=danger?e.target:e.l
+ const x=X(lane,.68),y=H(.68)
+ if(danger){
+  box(x-66,y-21,132,42,'#440b1af0','#ff6459',8)
+  txt(e.label,x,y-3,18,'#fff5ea',3)
+  if(e.stage===1)bar(x-53,y+10,106,4,1-e.cd/e.duration,'#ffad4d')
+  at(X(-lane,.68),y)
+  box(-49,-17,98,34,'#012735df',A,7)
+  arrow(-lane*32,0,-lane*.7,A)
+  txt('闪避',lane*7,0,17,A)
+  end()
+ }else if(e.counter){
+  box(x-67,y-17,134,34,'#032b27ee',G,6)
+  txt('反击 +35%',x,y-2,18,G,3)
+  bar(x-55,y+10,110,3,e.cd/e.duration,G)
+ }else if(e.stage===0&&p.l!==lane)txt(lane===1?'右路反击  →':'←  左路反击',x,y,18,Y,4)
+}
+function field(){
+ if(boss&&boss.life&&[1,2,4].includes(boss.stage))dangerZone(boss)
  for(let i=units.length-1;i>=0;i--){
   let e=units[i];if(!e.life)continue
   if(e.trap)trapGate(e)
   else if(e.weapon)weaponPod(e)
   else if(e.gate)gate(e.l,e.z,e.k)
   else if(e.buried){
-   const x=X(1,e.z),y=H(e.z)
+   const x=X(e===boss?e.x:e.l,e.z),y=H(e.z)
    oval(x,y,50,18,'#ba633c',Y,2);oval(x,y,34+4*Math.sin(clock*13),11,'#763835',Y)
    txt('潜地',x,y,15,'white',3)
   }else{
-   swarm(e.l,e.z,e.k,e.hp,e.hit>0)
+   if(e===boss&&e.stage===3){
+    const hue=level===4?'#ff84f9':'#ffab58'
+    for(let j=1;j<=3;j++){
+     const dx=(e.fromX-e.x)*j*.095,dz=(e.fromZ-e.z)*j*.095
+     oval(X(e.x+dx,e.z+dz),H(e.z+dz),40-6*j,16-3*j,null,hue+'a8',3)
+    }
+   }
+   swarm(e===boss?e.x:e.l,e.z,e.k,e.hp,e.hit>0)
+   if(e.breach&&e.z>.48)txt('漏怪 −'+e.breach+' 人',X(1,e.z),H(e.z)+48*S(e.z)+20,15,'#ffab89',4)
    if(e!==boss&&e.k>=4&&e.z>.2)txt(campaign[e.k-4].mob+(plated(e)?' · 甲':''),X(1,e.z),H(e.z)+48*S(e.z),14,'#ffe297',3)
   }
  }
@@ -1515,12 +1602,7 @@ function field(){
  }
  let x=X(p.x,P),y=H(P)
  squad()
- if(boss&&boss.life&&warning<=0){
-  if([1,2,4].includes(boss.stage)){
-   txt(boss.label,X(1,.68),H(.68),19,'#ff9986',4)
-   txt('左路躲避',X(-1,.68),H(.68),17,A,4)
-  }else if(p.l===-1)txt('右路反击  →',X(-1,.68),H(.68),17,Y,4)
- }
+ if(boss&&boss.life&&warning<=0)battleCue(boss)
  if(p.flash>0)glow(x,y-42,124,'#69fffb99')
  for(let a of fx){c.globalAlpha=Math.min(1,a.life*5);rect(a.x,a.y,4,6,a.f)}
  for(let a of pops){c.globalAlpha=Math.min(1,a.life*4);txt(a.v,a.x,a.y,a.n,a.f,3)}
