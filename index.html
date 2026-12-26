@@ -162,12 +162,19 @@ const tracks={
  C2:{name:'Boss Battle #2 [Symphonic Metal]',by:'nene',url:'https://opengameart.org/content/boss-battle-2-symphonic-metal',gain:.36,loop:39.72415625}
 }
 // 复用请求及压缩数据，避免重开关卡时重复下载。仅当前场景解码。
-const songs=new Map()
+const songs=new Map(),reloadSong=new Set()
 async function readSong(id,background){
  if(musicFiles){
-  const response=await fetch(musicFiles[id],{cache:'force-cache',priority:background?'low':'auto'})
+  const options={cache:reloadSong.has(id)?'reload':'force-cache',priority:background?'low':'auto'}
+  let response=await fetch(musicFiles[id],options)
+  // 弱网中断后浏览器可能保留了失败响应。重试时跳过那份缓存。
+  if(!response.ok&&options.cache!=='reload'&&!mute&&!document.hidden){
+   response=await fetch(musicFiles[id],{...options,cache:'reload'})
+  }
   if(!response.ok)throw Error('HTTP '+response.status)
-  return response.arrayBuffer()
+  const bytes=await response.arrayBuffer()
+  reloadSong.delete(id)
+  return bytes
  }
  if(document.readyState==='loading'){
   await new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}))
@@ -180,7 +187,7 @@ async function readSong(id,background){
 }
 function song(id,background=false){
  if(!songs.has(id)){
-  const job=readSong(id,background).catch(err=>{songs.delete(id);throw err})
+  const job=readSong(id,background).catch(err=>{reloadSong.add(id);songs.delete(id);throw err})
   songs.set(id,job)
  }
  return songs.get(id)
@@ -230,7 +237,7 @@ async function syncMusic(){
   node.onended=()=>{node.disconnect();volume.disconnect()}
   fadeOut();node.start(now);playing={id,node,volume}
  }catch(err){
-  if(ticket===revision){songs.delete(id);fadeOut();console.warn('配乐无法播放',id,err)}
+  if(ticket===revision){reloadSong.add(id);songs.delete(id);fadeOut();console.warn('配乐无法播放',id,err)}
  }finally{if(ticket===revision)loading=''}
 }
 function awakenMusic(){

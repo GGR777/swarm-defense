@@ -29,7 +29,7 @@ self.addEventListener('fetch',e=>{
  e.waitUntil(fresh.then(response=>save(r.url,response.clone())).catch(()=>{}))
  e.respondWith(stored.then(old=>{
   if(!old)return fresh
-  if(r.cache==='reload'||r.cache==='no-cache')return fresh.then(res=>res.ok?res:old).catch(()=>old)
+  if(r.cache==='reload')return Promise.race([fresh.then(res=>res.ok?res:old).catch(()=>old),new Promise(done=>setTimeout(()=>done(old),450))])
   return old
  }))
 })
