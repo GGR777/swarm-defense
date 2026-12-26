@@ -41,6 +41,9 @@ let c=cv.getContext('2d',{alpha:false})
 const A='#62faff',Y='#ffcd42',R='#ff5260',G='#52ff99',D='#041520',P=.9,
 clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),rand=Math.random,
 S=z=>.52+.96*z,X=(l,z)=>225+l*66*S(z),H=z=>800*z*(.52+.48*z)
+// 整排从状态栏下方入场，原来的行程和到达时间映射到这段可见桥面。
+const ENTRY=.232,TRACK_SCALE=(P-ENTRY)/P,roadZ=progress=>ENTRY+progress*TRACK_SCALE
+const SHOT_SPEED=2.45
 const screenArea=document.querySelector('main'),pad=document.querySelector('#pad')
 const isTouch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 let pixel,landscape=false,detail=0
@@ -521,7 +524,8 @@ function stageRows(){
  rollGates(list)
  return list
 }
-function spawn(l,v,z=0){
+function spawn(l,v,progress=0){
+ const z=roadZ(progress)
  if(typeof v==='number'){
   add(units,{l:-1,z,weapon:mission.drops[wave-1],hp:v,max:v,life:1,hit:0},28)
  }else if(Array.isArray(v)){
@@ -534,7 +538,7 @@ function waves(dt){
   if(next<=0){
    const trap=rows[row].trap
    if(trap){
-    units.push({gate:true,trap,z:0,life:1})
+    units.push({gate:true,trap,z:ENTRY,life:1})
     rows[row].trap=null
     next=1.65/mission.speed
     return
@@ -546,12 +550,13 @@ function waves(dt){
  }else if(!boss&&!units.length){
   // 小队漏掉倍增门时，适当压低首领耐久，仍保留完整的攻击循环。
   const health=Math.round(mission.hp*clamp(.50+p.peak/1200,.55,1))
-  warning=2;boss={k:9,hp:health,max:health,z:0,l:1,x:1,cd:2.2,stage:0,life:1,hit:0,cycle:0,buried:false,target:1,rage:false}
+  warning=2;boss={k:9,hp:health,max:health,z:.315,l:1,x:1,cd:2.2,stage:0,life:1,hit:0,cycle:0,buried:false,target:1,rage:false}
   units.push(boss);shots.length=0;syncMusic()
   for(let i=0;i<3;i++)tone(180,440,.5,.09,'sawtooth',i*.56)
  }
 }
 function salvo(e,kind,count,harm,speed,gap=.058){
+ if(e!==boss){speed*=TRACK_SCALE;gap*=TRACK_SCALE}
  for(let i=0;i<count;i++)add(shots,{l:e.l,z:e.z-i*gap,kind,harm,speed,off:(i-(count-1)/2)*Math.min(20,74/count),life:1},120)
 }
 // 首领战独占桥面。连续坐标用于位移，过中线后切换可命中的车道。
@@ -597,7 +602,7 @@ function titan(e,d){
  }
  const t=e.duration?1-e.cd/e.duration:0
  if(e.stage===0){
-  e.z=Math.min(.425,e.z+d*.27)
+  e.z=Math.min(.425,e.z+d*.075)
   if(!e.cd)lockOn(e,false)
  }else if(e.stage===1){
   // 预警开始即锁定，不会在出手瞬间跟随玩家换道。
@@ -645,20 +650,20 @@ function enemy(e,d,v){
  e.hit-=d
  if(e===boss){titan(e,d);return}
  let pace=[1.09,1,.97,.92,.91,.92,1,.82,.96][e.k]
- if(e.k===4&&e.z>.65)pace=1.32
+ if(e.k===4&&e.z>roadZ(.65))pace=1.32
  if(e.k===6){
-  e.buried=e.z>.32&&e.z<.46
-  if(e.z>.46)pace=1.3
+  e.buried=e.z>roadZ(.32)&&e.z<roadZ(.46)
+  if(e.z>roadZ(.46))pace=1.3
  }
  e.z+=v*pace;e.cd-=d
- if(e.z>.37&&e.z<.72&&e.cd<=0){
+ if(e.z>roadZ(.37)&&e.z<roadZ(.72)&&e.cd<=0){
   if(e.k===2)salvo(e,1,3,3,.52)
   if(e.k===3)salvo(e,2,1,10,.39)
   if(e.k===5)salvo(e,2,2,4,.36,.12)
   if(e.k===8)salvo(e,3,2,5,.69,.13)
   e.cd=e.k===8?1.4:2.35
  }
- if(e.z>=(e.k===1?.82:P)){
+ if(e.z>=(e.k===1?roadZ(.82):P)){
   e.life=0
   absorbHit(e.breach,true)
   boom();burst(X(e.l,e.z),H(e.z),R,22)
@@ -713,15 +718,21 @@ function bullet(b,d){
   if(b.z>=P){b.life=0;if(b.l===p.l)hurt(b.harm)}
   return
  }
- b.z-=d*1.48
+ const from=b.z
+ b.z-=d*SHOT_SPEED
  let target=null
- for(let e of units)if(e.life&&!e.gate&&!e.buried&&e.l===b.l&&e.z>(e.weapon?.285:.224)&&Math.abs(e.z-b.z)<(e===boss?.085:.046)&&(!target||e.z>target.z))target=e
+ // 沿子弹本帧走过的整段路径检测，入场即可命中，优先拦截同路最近的目标。
+ for(const e of units){
+  if(!e.life||e.gate||e.buried||e.l!==b.l)continue
+  const radius=e===boss?.085:.046
+  if(e.z+radius>=b.z&&e.z-radius<=from&&(!target||e.z>target.z))target=e
+ }
  if(target){b.life=0;damage(target,b)}
  if(b.z<0)b.life=0
 }
 function step(d){
  elapsed+=d;warning-=d;chain-=d;shake=Math.max(0,shake-27*d);red-=d
- let speed=(.15+.013*(wave-1))*mission.speed
+ let speed=(.15+.013*(wave-1))*mission.speed*TRACK_SCALE
  scroll+=d*speed;waves(d);player(d)
  for(let e of units){enemy(e,d,speed*d);if(mode!=='play')return}
  for(let b of shots){bullet(b,d);if(mode!=='play')return}
@@ -1547,9 +1558,6 @@ function evolutionHud(){
  if(chain>0&&combo>=2)txt(combo+' 连击',other,p.gun?652:723,21,Y,5)
  rect(0,748,450,52,'#031422f5')
  rect(0,748,450,1,'#537283')
- txt(f.name+' ×'+(p.groups[p.front]||0),18,769,16,f.color,0,'left')
- txt(to?to.need+'人解锁'+to.name:'全机型已解锁',432,769,15,'#e0f4ff',0,'right')
- bar(18,786,414,5,to?p.count/to.need:1,f.color)
  if(p.gun){
   let hue=guns[p.gun].color
   box(other-76,705,152,38,'#041221ed',hue,6)
@@ -1560,18 +1568,20 @@ function evolutionHud(){
  if(!boss&&(p.up>0||p.reward>0)){
   let weapon=p.reward>0&&p.reward+.2>=p.up
   let hue=weapon?guns[p.gun].color:f.color
-  c.globalAlpha=Math.min(1,Math.max(p.up,p.reward)*3)
-  box(76,78,298,62,'#03192af2',hue,12)
-  txt(weapon?(p.upgrades?'强化 · ':'装备 · ')+gunName():'进化 · '+forms[p.tier].name+' ×'+p.groups[p.tier],225,97,20,hue)
-  txt(weapon?guns[p.gun].grade+'  ·  每轮充能 '+chargeRate()+'  ·  满能双倍':forms[p.tier].batch+' 人一台  ·  '+bonuses(forms[p.tier]),225,123,14)
-  c.globalAlpha=1
+  rect(0,748,450,2,hue)
+  txt(weapon?(p.upgrades?'强化 · ':'装备 · ')+gunName():'进化 · '+forms[p.tier].name+' ×'+p.groups[p.tier],225,764,18,hue)
+  txt(weapon?guns[p.gun].grade+'  ·  每轮充能 '+chargeRate()+'  ·  满能双倍':forms[p.tier].batch+' 人一台  ·  '+bonuses(forms[p.tier]),225,787,14)
+ }else{
+  txt(f.name+' ×'+(p.groups[p.front]||0),18,769,16,f.color,0,'left')
+  txt(to?to.need+'人解锁'+to.name:'全机型已解锁',432,769,15,'#e0f4ff',0,'right')
+  bar(18,786,414,5,to?p.count/to.need:1,f.color)
  }
 }
 function bar(x,y,w,h,v,f){
  rect(x,y,w,h,'#314250');rect(x,y,w*clamp(v,0,1),h,f)
 }
 function hud(){
- rect(0,0,450,104,grad(0,104,'#03111efa','#031825e8','#03152100'))
+ rect(0,0,450,76,grad(0,76,'#03111efa','#031825e8','#03152100'))
  txt('幸存人数',18,19,14,G,0,'left')
  txt(p.count,18,45,25,red>0?R:'white',0,'left')
  if(p.shield)txt('盾 '+p.shield,114,43,15,A)
