@@ -1906,7 +1906,7 @@ function tune(dt){
 // 原生 WebGL。世界轴依次为跨桥、顺桥、离地高度。一次上传网格，逐帧只传实例的位置与动作。
 function initWorld(){
  try{
-  const options={alpha:false,antialias:!isTouch||navigator.hardwareConcurrency>=6,depth:true,stencil:false}
+  const options={alpha:false,antialias:true,depth:true,stencil:false}
   const gl=world.getContext('webgl2',options)||world.getContext('webgl',options)
   if(gl)scene3D=createRenderer(gl)
  }catch(error){scene3D=null;console.warn('已切换到二维绘制',error.message)}
@@ -1942,6 +1942,8 @@ function createRenderer(gl){
   v.xy=turn*v.xy;
   vec3 n=vec3(turn*normal.xy,normal.z);
   vec3 q=pose.xyz+v;
+  // 投影贴近桥面，深度不受单位缩放、跳跃和受击影响。
+  if(tint.a>7.5&&displayMode<.5)q.z=pos.z;
   float z=q.y/1280.;
   float w=1.-z*(14./27.)-q.z*tilt.y;
   vec2 screen=vec2(.756*q.x,400.-615.111111*z+q.z*tilt.x);
@@ -1954,6 +1956,7 @@ function createRenderer(gl){
   }else{
     gl_Position=vec4((screen+vec2(shake.x,-shake.y)*w)/vec2(225.,400.),1.36*w-.77,w);
   }
+  if(tint.a>7.5){rgb=tint.rgb;return;}
   if(dot(eye,n)<0.)n=-n;
   float m=tint.a;
   vec3 base=tint.rgb;
@@ -2083,9 +2086,9 @@ function createRenderer(gl){
    if(!skip||i%skip)quad(a[i],a[j],b[j],b[i],f,m)
   }
  }
- function shadow(x,y,w,d,z=.45){
-  cap(loop(x+3,y+4,z,w,d,10),'#152f3b',1)
-  cap(loop(x,y,z+.14,w*.74,d*.8,9),'#091826',1)
+ function shadow(x,y,w,d){
+  cap(loop(x+3,y+4,.58,w,d,10),'#152f3b',8)
+  cap(loop(x,y,.81,w*.74,d*.8,9),'#091826',8)
  }
  function mesh(key,build){
   let mesh=models.get(key)
@@ -2127,7 +2130,7 @@ function createRenderer(gl){
   active.length=0
  }
 
- // 连续的直线梁承重，移动的面板和栏杆完全在同一平面上。
+ // 连续的直线梁承重。面板、刻槽和标线留出深度间隔，兼容 16 位深度缓冲。
  const white='#ffffff',ink='#0b1c2b',steel='#536b81',cyan='#58ecff',gold='#ffb638',hot='#fff8bd'
  const span=112
  const deck=mesh('girder',()=>{
@@ -2144,16 +2147,16 @@ function createRenderer(gl){
  const panel=mesh('panel',()=>{
   for(const i of sides){
    const x=i*66
-   block(x,0,-1.6,117,span-2,1.5,'#3c6873',5)
-   block(x,0,-.3,106,span-6,.5,'#234650',6)
-   block(x,0,.2,81,span-13,0,'#244954',5)
+   block(x,0,-2.15,117,span-2,1.5,'#3c6873',5)
+   block(x,0,-.9,106,span-6,.5,'#234650',6)
+   block(x,0,-.15,81,span-13,0,'#244954',5)
    for(const j of sides){
     const u=x+46*j
-    block(u,0,.25,6,82,0,'#102f3d',2)
-    block(u,-5,.3,2.5,49,0,'#42636a')
-    for(const s of sides)block(x+j*35,s*43,.25,4,3,0,'#162f3b')
-    quad([x,-11,.27],[x+22*j,3,.27],[x+22*j,8,.27],[x,-6,.27],'#315a63')
-    quad([x,-23,.27],[x+14*j,-14,.27],[x+14*j,-11,.27],[x,-20,.27],'#2c525d')
+    block(u,0,-.13,6,82,0,'#102f3d',2)
+    block(u,-5,.12,2.5,49,0,'#42636a')
+    for(const s of sides)block(x+j*35,s*43,.12,4,3,0,'#162f3b')
+    quad([x,-11,.12],[x+22*j,3,.12],[x+22*j,8,.12],[x,-6,.12],'#315a63')
+    quad([x,-23,.12],[x+14*j,-14,.12],[x+14*j,-11,.12],[x,-20,.12],'#2c525d')
    }
    block(i*136,0,1,13,109,15,'#546c78',2)
    block(i*136,0,16,8,99,1,'#193342')
@@ -2166,8 +2169,8 @@ function createRenderer(gl){
     quad([i*128,y+3,22.2],[i*142,y,22.2],[i*142,y+2.5,22.2],[i*128,y+5.5,22.2],gold,.85)
    }
    block(i*120,0,0,3,93,0,'#74857f')
-   block(i*120,-35,.1,3,21,0,gold,0,.7)
-   block(i*6,13,2.2,1,46,0,'#70bac5')
+   block(i*120,-35,.25,3,21,0,gold,0,.7)
+   block(i*6,13,2.3,1.6,46,0,'#70bac5')
   }
   block(0,0,6,8,span-4,3,'#506878',1)
   block(0,0,9,4,span-11,.2,'#152a3e')
@@ -2589,13 +2592,15 @@ function createRenderer(gl){
     beam([x,7,8],[x,7,41,[0,0,1]],2,2,edge,5,.92)
    }
    swing=[0,0,1]
+   // 色带共享边界，避免面板互相覆盖。箭头单独向面法线方向抬高。
    const point=(x,t)=>[x,9-60*t,4+42*t]
-   function strip(x1,x2,a,b,col,l=1){quad(point(x1,a),point(x2,a),point(x2,b),point(x1,b),col,l)}
-   strip(-52,52,0,1,f)
-   strip(-52,52,.04,.25,low)
-   strip(-52,52,.78,1,glass)
-   strip(-52,52,.96,1,edge)
-   strip(-52,52,0,.038,edge)
+   const mark=(x,t)=>[x,9.35-60*t,4.5+42*t]
+   function strip(a,b,col){quad(point(-52,a),point(52,a),point(52,b),point(-52,b),col,1)}
+   strip(0,.04,edge)
+   strip(.04,.25,low)
+   strip(.25,.78,f)
+   strip(.78,.96,glass)
+   strip(.96,1,edge)
    for(let i of sides){
     const x=55*i
     beam([x,6,5],[x,-50,45],7,7,navy,6)
@@ -2606,8 +2611,8 @@ function createRenderer(gl){
     block(x,-50,50,11,12,1,edge,1,1)
     for(let j=0;j<2;j++){
      const u=i*(46-j*6)
-     quad(point(u,.32),point(u-i*5,.5),point(u-i*2,.5),point(u+i*3,.32),edge,.94)
-     quad(point(u,.68),point(u-i*5,.5),point(u-i*2,.5),point(u+i*3,.68),edge,.94)
+     quad(mark(u,.32),mark(u-i*5,.5),mark(u-i*1.5,.5),mark(u+i*3.5,.32),edge,.94)
+     quad(mark(u,.68),mark(u-i*5,.5),mark(u-i*1.5,.5),mark(u+i*3.5,.68),edge,.94)
     }
    }
    beam([-53,-52,46],[53,-52,46],3,3,alloy,5)
