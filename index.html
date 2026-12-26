@@ -41,7 +41,7 @@ let c=cv.getContext('2d',{alpha:false})
 const A='#62faff',Y='#ffcd42',R='#ff5260',G='#52ff99',D='#041520',P=.9,
 clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),rand=Math.random,
 S=z=>.52+.96*z,X=(l,z)=>225+l*66*S(z),H=z=>800*z*(.52+.48*z)
-// 整排从状态栏下方入场，原来的行程和到达时间映射到这段可见桥面。
+// 后续排从状态栏下方入场。首组目标从桥的远端 z=0 走完入口路段。
 const ENTRY=.232,TRACK_SCALE=(P-ENTRY)/P,roadZ=progress=>ENTRY+progress*TRACK_SCALE
 const SHOT_SPEED=2.45
 const screenArea=document.querySelector('main'),pad=document.querySelector('#pad')
@@ -525,8 +525,7 @@ function stageRows(){
  rollGates(list)
  return list
 }
-function spawn(l,v,progress=0){
- const z=roadZ(progress)
+function spawn(l,v,z=ENTRY){
  if(typeof v==='number'){
   add(units,{l:-1,z,weapon:mission.drops[wave-1],hp:v,max:v,life:1,hit:0},28)
  }else if(Array.isArray(v)){
@@ -538,7 +537,7 @@ function waves(dt){
   // 清空两路后提前补排。上一扇门离开入口再生成，避免补给与陷阱叠在一起。
   const clear=!units.some(e=>!e.gate)
   next-=dt*(clear?1.45:1)
-  if(next<=0&&(!clear||!units.some(e=>e.z<ENTRY+.16))){
+  if(next<=0&&!units.some(e=>e.z<ENTRY+.16)){
    const trap=rows[row].trap
    if(trap){
     units.push({gate:true,trap,z:ENTRY,life:1})
@@ -639,6 +638,8 @@ function titan(e,d){
  }
 }
 function enemy(e,d,v){
+ // 开场按完整桥长推进。坐标同时用于绘制和命中检测，不设入场无敌时间。
+ if(e.z<ENTRY)v/=TRACK_SCALE
  if(e.weapon||e.gate){
   e.z+=v
   if(e.weapon)e.hit-=d
@@ -758,8 +759,10 @@ function start(){
  p={x:-1,l:-1,dest:-1,count:1,peak:1,missing:0,teams:[],groups:[],front:0,shield:mission.shield,fast:0,flash:0,cd:0,tier:0,up:0,muzzle:0,
     gun:0,upgrades:0,charge:0,reward:0,opened:0}
  regroup()
- // 开局两排增员门后面直接排入第一组可射击目标，只消耗一次路线数据。
- for(let z of [.69,.32,0]){let a=rows[row++];spawn(-1,a[0],z);spawn(1,a[1],z)}
+ for(const z of [roadZ(.69),roadZ(.32),0]){
+  const a=rows[row++]
+  spawn(-1,a[0],z);spawn(1,a[1],z)
+ }
  resume();chime()
 }
 // 荒漠星球：每关使用不同的砂岩、晶矿和天光。
@@ -1593,13 +1596,19 @@ function bar(x,y,w,h,v,f){
  rect(x,y,w,h,'#314250');rect(x,y,w*clamp(v,0,1),h,f)
 }
 function hud(){
- rect(0,0,450,76,grad(0,76,'#03111efa','#031825e8','#03152100'))
+ const reveal=clamp((elapsed-1.55)/.5,0,1)
+ const shade=grad(0,76,'#03111efa','#031825e8','#03152100')
+ rect(0,0,145,76,shade)
+ rect(303,0,147,76,shade)
+ c.globalAlpha=reveal
+ rect(145,0,158,76,shade)
+ txt('1-'+(level+1)+(boss?'  首领':'  波次 '+wave+'/6'),203,21,14,A)
+ for(let i=0;i<6;i++)rect(160+15*i,38,12,10,i<wave?A:'#305269')
+ c.globalAlpha=1
  txt('幸存人数',18,19,14,G,0,'left')
  txt(p.count,18,45,25,red>0?R:'white',0,'left')
  if(p.shield)txt('盾 '+p.shield,114,43,15,A)
- txt('1-'+(level+1)+(boss?'  首领':'  波次 '+wave+'/6'),203,21,14,A)
- for(let i=0;i<6;i++)rect(160+15*i,38,12,10,i<wave?A:'#305269')
- txt('得分',293,19,13,Y);txt(score,293,44,19)
+ txt('得分',310,19,13,Y);txt(score,310,44,19)
  if(boss&&boss.life){
   rect(28,71,394,39,'#041320dd');bar(38,96,374,8,boss.hp/boss.max,R)
   txt(mission.chief+(boss.rage?' · 狂暴':plated(boss)?' · 重甲':'')+'    '+boss.hp+' / '+boss.max,225,84,16)
