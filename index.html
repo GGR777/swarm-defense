@@ -388,7 +388,8 @@ pad.onclick=e=>{
 }
 cv.oncontextmenu=e=>e.preventDefault()
 // 数组复用与反馈
-const units=[],shots=[],fx=[],pops=[]
+const units=[],shots=[],fx=[],pops=[],defeated=[]
+const BREAK_TIME=.62
 function add(a,v,n){if(a.length<n)a.push(v)}
 function clean(a){let j=0;for(let v of a)if(v.life>0)a[j++]=v;a.length=j}
 function pop(x,y,v,f,n=17){add(pops,{x,y,v,f,n,life:.68},48)}
@@ -534,8 +535,10 @@ function spawn(l,v,progress=0){
 }
 function waves(dt){
  if(row<rows.length){
-  next-=dt
-  if(next<=0){
+  // 清空两路后提前补排。上一扇门离开入口再生成，避免补给与陷阱叠在一起。
+  const clear=!units.some(e=>!e.gate)
+  next-=dt*(clear?1.45:1)
+  if(next<=0&&(!clear||!units.some(e=>e.z<ENTRY+.16))){
    const trap=rows[row].trap
    if(trap){
     units.push({gate:true,trap,z:ENTRY,life:1})
@@ -680,6 +683,11 @@ function damage(e,b){
  let x=X(e===boss?e.x:e.l,e.z),y=H(e.z)
  burst(x+b.off*S(e.z),y,guns[b.gun].color,3)
  if(b.first)tone(0,0,.05,.045)
+ // 伤害立即结算，击破动画单独绘制，避免首轮齐射让新目标一帧都看不到。
+ if(!e.hp&&e!==boss){
+  e.fade=BREAK_TIME
+  add(defeated,e,6)
+ }
  if(e.weapon){
   if(!e.hp)unlockGun(e)
   return
@@ -738,16 +746,20 @@ function step(d){
  for(let b of shots){bullet(b,d);if(mode!=='play')return}
  for(let a of fx){a.life-=d;a.x+=a.dx*d;a.y+=a.dy*d;a.dy+=300*d}
  for(let a of pops){a.life-=d;a.y-=d*(a.n===15?124:68)}
+ for(let i=defeated.length-1;i>=0;i--){
+  if((defeated[i].fade-=d)<=0)defeated.splice(i,1)
+ }
  clean(units);clean(shots);clean(fx);clean(pops)
 }
 function start(){
- for(let a of [units,shots,fx,pops])a.length=0
+ for(let a of [units,shots,fx,pops,defeated])a.length=0
  row=score=kills=gates=shake=red=elapsed=combo=chain=warning=scroll=0
  wave=1;boss=null;next=2.6/mission.speed;rows=stageRows()
  p={x:-1,l:-1,dest:-1,count:1,peak:1,missing:0,teams:[],groups:[],front:0,shield:mission.shield,fast:0,flash:0,cd:0,tier:0,up:0,muzzle:0,
     gun:0,upgrades:0,charge:0,reward:0,opened:0}
  regroup()
- for(let z of [.69,.32]){let a=rows[row++];spawn(-1,a[0],z);spawn(1,a[1],z)}
+ // 开局两排增员门后面直接排入第一组可射击目标，只消耗一次路线数据。
+ for(let z of [.69,.32,0]){let a=rows[row++];spawn(-1,a[0],z);spawn(1,a[1],z)}
  resume();chime()
 }
 // 荒漠星球：每关使用不同的砂岩、晶矿和天光。
@@ -1654,8 +1666,26 @@ function battleCue(e){
   bar(x-55,y+10,110,3,e.cd/e.duration,G)
  }else if(e.stage===0&&p.l!==lane)txt(lane===1?'右路反击  →':'←  左路反击',x,y,18,Y,4)
 }
+function drawBreak(e){
+ const t=1-e.fade/BREAK_TIME,hue=e.weapon?guns[e.weapon].color:'#ff9b67'
+ at(X(e.l,e.z),H(e.z)+t*26,S(e.z))
+ c.globalAlpha=1-t
+ oval(0,0,30+44*t,21+32*t,null,hue,3)
+ if(e.weapon){
+  gunArt(e.weapon,0,-3,1-.22*t)
+ }else{
+  const sheet=bugFrames[e.k]||(bugFrames[e.k]=bugSheet(e.k))
+  const size=56*(1-t)
+  for(let j=0;j<6;j++)c.drawImage(sheet,j*120,t<.14?224:0,120,112,
+   formationX[j]*(1+t)-size/2,formationY[j]*(1+t)-size/2,size,size)
+ }
+ c.globalAlpha=Math.min(1,(1-t)*2)
+ txt(e.weapon?'已取得':'已消灭',0,3,21,hue,5)
+ end()
+}
 function field(){
  if(boss&&boss.life&&[1,2,4].includes(boss.stage))dangerZone(boss)
+ for(const e of defeated)drawBreak(e)
  for(let i=units.length-1;i>=0;i--){
   let e=units[i];if(!e.life)continue
   if(e.trap)trapGate(e)
