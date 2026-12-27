@@ -9,11 +9,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="虫群防线">
-<title>星际：虫群防线 · 第一章 荒漠星球</title>
+<title>星际：虫群防线 · 荒漠星球 / 极寒星球</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overflow:hidden;overscroll-behavior:none;background:#030e17;height:100%;width:100%}
 body{position:fixed;inset:0;height:100vh;height:100dvh;background:radial-gradient(ellipse at center,#14464b,transparent 68%),repeating-linear-gradient(120deg,#ffffff03 0 1px,transparent 1px 24px),#030e17}
+body.ice{background:radial-gradient(ellipse at center,#144369,transparent 69%),repeating-linear-gradient(120deg,#ffffff03 0 1px,transparent 1px 24px),#040f20}
 main{position:absolute;inset:0;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);display:grid;place-items:center}
 main>canvas{grid-area:1/1;display:block;aspect-ratio:9/16;box-shadow:0 0 70px #000b,0 0 0 1px #87ffec44}
 #world{pointer-events:none}
@@ -30,7 +31,7 @@ main[data-pad=side] #pad button{width:var(--pad-size)}
 </head>
 <body>
 <main>
-<canvas aria-label="星际：虫群防线，回车开始，左右换道，空格暂停，M 静音"></canvas>
+<canvas aria-label="星际：虫群防线，首页按数字键 1 或 2 切换章节，回车开始，左右换道，空格暂停，M 静音"></canvas>
 <div id="pad" role="group" aria-label="切换车道">
  <button type="button" data-lane="-1">左路</button>
  <button type="button" data-lane="1">右路</button>
@@ -155,7 +156,7 @@ function audio(){
  try{
   if(!ac){
    ac=new (window.AudioContext||window.webkitAudioContext)()
-   noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate)
+   noise=ac.createBuffer(1,Math.ceil(ac.sampleRate*.32),ac.sampleRate)
    let a=noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=2*rand()-1
   }
   syncMusic()
@@ -271,7 +272,7 @@ function sound(){
  if(mute){if(ac)ac.suspend().catch(()=>{})}else audio()
 }
 // 第一章：各关独立开局，按顺序解锁。阵容为第 1 至 6 波的新怪与旧怪组合。
-const campaign=[
+const dunes=[
  {name:'赤沙前哨',mob:'沙钳虫',chief:'赤钳蝎王',hp:41000,drops:[1,1,1,2,2,2],shield:30,scale:.56,speed:.88,
   tip:'红区锁定后换道，追击侧跳的蝎王',roster:[4,0,4,1,4,0],sand:['#ffdc8d','#d67835','#863d27','#522837']},
  {name:'琥珀盐湖',mob:'毒翼蛾',chief:'瘴翼虫母',hp:55000,drops:[1,1,2,2,3,3],shield:26,scale:.70,speed:.92,
@@ -283,20 +284,64 @@ const campaign=[
  {name:'日蚀母巢',mob:'电弧蛛',chief:'日蚀女皇',hp:110000,drops:[4,4,5,5,6,6],shield:15,scale:1.12,speed:1.02,
   tip:'躲开电弧后立刻换道，避开追踪俯冲',roster:[8,7,6,8,5,8],sand:['#ffc578','#d67553','#70406a','#261937']}
 ]
-let cleared=0,level=0,mission,rows,lockedTime=0
-try{cleared=clamp(parseInt(localStorage.duneChapter1,10)||0,0,campaign.length)}catch{}
-level=Math.min(cleared,campaign.length-1)
-mission=campaign[level]
+// 第二章按关卡投放本地虫群。2-1 可直接进入，其余关卡按本章通关进度开放。
+const frostCampaign=[
+ {name:'霜原哨站',mob:'霜刃螳',chief:'霜镰领主',hp:54000,drops:[1,1,1,2,2,2],shield:36,scale:.62,speed:.89,
+  tip:'闪开双镰，跟上侧跃的领主反击',roster:[4,0,4,1,4,4],sand:['#edffff','#79caeb','#3779ab','#1a365e']},
+ {name:'极光冰海',mob:'辉翼鳐',chief:'极光天鳐',hp:75000,drops:[1,1,2,2,3,3],shield:30,scale:.77,speed:.93,
+  tip:'躲过冰羽齐射，留意下一次俯冲',roster:[5,0,4,5,4,5],sand:['#e0fffc','#53ddc3','#1d8299','#16315e']},
+ {name:'镜晶峡谷',mob:'镜甲螺',chief:'冰川巨垒',hp:98000,drops:[2,2,3,3,4,4],shield:26,scale:.90,speed:.97,
+  tip:'破甲后火力全开，避让两轮晶炮',roster:[6,4,5,6,0,6],sand:['#fbfaff','#9bb2ff','#5966bf','#302d66']},
+ {name:'断层冰渊',mob:'裂脊蜈蚣',chief:'裂冰龙蜈',hp:127000,drops:[3,3,4,4,5,5],shield:23,scale:1.04,speed:1,
+  tip:'看准冰裂位置，连续换道躲避突袭',roster:[7,1,6,7,5,7],sand:['#f5f8ff','#62aee7','#285481','#0e224b']},
+ {name:'永夜冰冠',mob:'星幕水母',chief:'永夜星母',hp:164000,drops:[4,4,5,5,6,6],shield:20,scale:1.17,speed:1.03,
+  tip:'星落之后闪避追击，狂暴时追加第三击',roster:[8,6,7,8,5,8],sand:['#f9e5ff','#bc92ef','#6b48b4','#241443']}
+]
+const worlds=[dunes,frostCampaign],chapterKeys=['duneChapter1','frostChapter2']
+const chapterTitles=['荒漠星球','极寒星球']
+const progress=[0,0],selected=[0,0]
+let chapter=0,cleared=0,level=0,mission,rows,lockedTime=0
+try{
+ for(let i=0;i<worlds.length;i++){
+  progress[i]=clamp(parseInt(localStorage.getItem(chapterKeys[i]),10)||0,0,worlds[i].length)
+ }
+ chapter=localStorage.bridgeChapter==='2'?1:0
+}catch{}
+if(location.hash==='#ice')chapter=1
+else if(location.hash==='#desert')chapter=0
+for(let i=0;i<2;i++)selected[i]=Math.min(progress[i],worlds[i].length-1)
+let campaign=worlds[chapter]
+cleared=progress[chapter];level=selected[chapter];mission=campaign[level]
+const stageID=()=>chapter*5+level,stageNumber=()=>(chapter+1)+'-'+(level+1)
+function setTheme(){
+ document.title='星际：虫群防线 · 第'+(chapter?'二':'一')+'章 '+chapterTitles[chapter]
+ document.body.classList.toggle('ice',!!chapter)
+}
+setTheme()
+function selectChapter(i){
+ if(i===chapter||i!==0&&i!==1)return
+ selected[chapter]=level;progress[chapter]=cleared
+ chapter=i;campaign=worlds[i];guns=arsenals[i];cleared=progress[i]
+ level=Math.min(selected[i],cleared);mission=campaign[level]
+ lockedTime=0;catalog=false;closeModel();frozen=''
+ for(const a of panels)if(a)a.key=undefined
+ setTheme()
+ try{localStorage.bridgeChapter=String(i+1)}catch{}
+ if(location.hash==='#ice'||location.hash==='#desert'){
+  try{history.replaceState(null,'',i?'#ice':'#desert')}catch{}
+ }
+ tone(i?380:590,i?810:330,.2,.06,'triangle')
+}
 function choose(i){
  if(i<0||i>=campaign.length)return
  if(i>cleared){lockedTime=1.45;tone(180,80,.15,.05);return}
- lockedTime=0;level=i;mission=campaign[i]
+ lockedTime=0;level=i;mission=campaign[i];selected[chapter]=i
 }
 function menu(){catalog=false;mode='home';touch=null;lockedTime=0;audio()}
 function proceed(){
  if(mode==='pause'){resume();return}
  if(mode==='win'){
-  if(level===4){menu();return}
+  if(level===4){if(!chapter)selectChapter(1);menu();return}
   choose(level+1)
  }
  start()
@@ -337,7 +382,7 @@ function evolve(){
 }
 // 武器独立于人数进化。每轮积攒能量，满 100 时追加等额伤害。
 // drops 逐波指定可获得武器，重玩低关卡仍受品质上限限制。
-const guns=[
+const duneGuns=[
  {name:'制式步枪',grade:'白色',color:'#e4ebf8',charge:0},
  {name:'星弧双枪',grade:'绿色',color:'#71ff94',charge:16},
  {name:'电磁长枪',grade:'蓝色',color:'#5db6ff',charge:22},
@@ -346,6 +391,17 @@ const guns=[
  {name:'裂空雷枪',grade:'红色',color:'#ff5468',charge:40},
  {name:'日冕歼星炮',grade:'金色',color:'#ffdc55',charge:46}
 ]
+const iceArms=[
+ {name:'破冰步枪',grade:'白色',color:'#b9faff',charge:0},
+ {name:'霜牙双弩',grade:'绿色',color:'#68ffb4',charge:17,trait:'满能缓速虫群 30%'},
+ {name:'冰锥磁轨枪',grade:'蓝色',color:'#60caff',charge:23,trait:'无视装甲，破舱 +30%'},
+ {name:'极光飞刃',grade:'紫色',color:'#d09aff',charge:28,trait:'满能追加回旋刃'},
+ {name:'彗星重炮',grade:'橙色',color:'#ffa752',charge:33,trait:'满能碎甲增伤 20%'},
+ {name:'赤焰熔枪',grade:'红色',color:'#ff607f',charge:39,trait:'半血以下伤害 +40%'},
+ {name:'零点星环炮',grade:'金色',color:'#ffe36e',charge:46,trait:'满能三倍齐射'}
+]
+const arsenals=[duneGuns,iceArms]
+let guns=arsenals[chapter]
 function chargeRate(){return guns[p.gun].charge+p.upgrades}
 function gunName(){return guns[p.gun].name+(p.upgrades?' +'+p.upgrades:'')}
 function unlockGun(e){
@@ -359,14 +415,19 @@ function unlockGun(e){
 }
 // 输入
 let mode='home',touch=null,clock=0,scroll=0,p,wave,score,kills,gates,boss,warning,shake,red,combo,chain,row,next,elapsed
-let catalog=false,armory=false,inspect=-1,orbit=0,viewTime=0,spinning=true,turn=null
+let catalog=false,armory=false,bestiary=false,inspect=-1,orbit=0,viewTime=0,spinning=true,turn=null
 function selectModel(i){
- inspect=(i+6)%6;turn=null;spinning=true;viewTime=0
- orbit=armory?-.32:inspect===0||inspect===1||inspect===5?-.73:-.54
+ const pages=bestiary?14:6
+ inspect=(i+pages)%pages;turn=null;spinning=true;viewTime=0
+ orbit=bestiary?-.32:armory?-.32:inspect===0||inspect===1||inspect===5?-.73:-.54
 }
 function closeModel(){inspect=-1;turn=null}
-function guide(){pause();closeModel();catalog=!catalog;armory=false}
-function switchBook(){closeModel();armory=!armory}
+function guide(){pause();closeModel();catalog=!catalog;armory=bestiary=false}
+function bookTab(){return bestiary?1:armory?2:0}
+function goBook(tab){
+ closeModel();bestiary=tab===1;armory=tab===2
+}
+function switchBook(){goBook(armory?0:2)}
 function pause(){if(mode==='play'){mode='pause';touch=null;syncMusic()}}
 function resume(){previousMode='';mode='play';audio()}
 function background(){
@@ -392,8 +453,9 @@ onkeydown=e=>{
    else if(k==='Escape'||k==='Enter'||k==='Space')closeModel()
   }
   else if(['Enter','Escape','Space'].includes(k))guide()
-  else if(['ArrowLeft','ArrowRight'].includes(k))switchBook()
+  else if(['ArrowLeft','ArrowRight'].includes(k))goBook((bookTab()+(k==='ArrowLeft'?2:1))%3)
  }
+ else if(mode==='home'&&(k==='Digit1'||k==='Digit2'||k==='Numpad1'||k==='Numpad2'))selectChapter(Number(k.slice(-1))-1)
  else if(k==='Enter'&&mode!=='play')proceed()
  else if(mode==='home'&&(k==='ArrowLeft'||k==='ArrowRight'))choose(level+(k==='ArrowRight'?1:-1))
  else if(k==='Escape'&&['win','lose'].includes(mode))menu()
@@ -424,14 +486,17 @@ function action(x,y){
    if(y>479&&y<554&&(x<90||x>360))return ()=>selectModel(inspect+(x>225?1:-1))
    return null
   }
-  if(scene3D&&x>=23&&x<427&&y>=119){
+  if(bestiary){
+   for(let i=0;i<14;i++)if(Math.abs(x-archiveX(i))<=65&&y>=archiveY(i)&&y<=archiveY(i)+101)return ()=>selectModel(i)
+  }else if(scene3D&&x>=23&&x<427&&y>=119){
    const i=Math.floor((y-119)/(armory?86:91))
    if(i>=0&&i<6)return ()=>selectModel(i)
   }
-  if(y>16&&y<72&&x>26&&x<385&&(x>204)!==armory)return switchBook
+  if(y>16&&y<70&&x>16&&x<388)return ()=>goBook(Math.floor((x-16)/124))
   return y>684&&y<770&&x>52&&x<398?guide:null
  }
  if(mode==='play')return x>338&&y<68?pause:null
+ if(mode==='home'&&x>=23&&x<=427&&y>137&&y<194)return ()=>selectChapter(x>=225?1:0)
  if(mode==='home'&&x>292&&x<431&&y>443&&y<501)return guide
  if(mode==='home'&&x>30&&x<420&&y>=502&&y<=568)return ()=>choose(Math.floor((x-30)/78))
  if(mode==='home')return y>642&&y<720&&x>51&&x<399?start:null
@@ -448,7 +513,7 @@ screenArea.onpointerdown=e=>{
  let fn=inside&&action(x,y)
  if(!e.isPrimary&&!e.target.closest('button'))return
  if(fn){fn();return}
- if(inspect>=0&&inside&&y>120&&y<552){
+ if(scene3D&&inspect>=0&&inside&&y>120&&y<552){
   turn={id:e.pointerId,x,at:orbit,moved:false}
   screenArea.setPointerCapture(turn.id)
   spinning=false;return
@@ -527,7 +592,12 @@ function burst(x,y,f,n=14){
 function finish(win){
  mode=win?'win':'lose';touch=null;best=Math.max(best,score)
  if(win)cleared=Math.max(cleared,level+1)
- try{localStorage.bridgeBest=best;localStorage.duneChapter1=cleared}catch{}
+ progress[chapter]=cleared
+ try{
+  localStorage.setItem(chapterKeys[chapter],String(cleared))
+  localStorage.bridgeChapter=String(chapter+1)
+  localStorage.bridgeBest=best
+ }catch{}
  syncMusic()
  if(win)chime();else boom()
 }
@@ -559,7 +629,7 @@ function absorbHit(n,breach=false){
  else tone(520,260,.1,.08)
 }
 function breachCost(k){
- return Math.round([6,11,8,12,5,7,10,14,9][k]*[.7,1,1.55,2.2,3.3,4.5][wave-1]*(1+level*.12))
+ return Math.round((chapter?[6,10,8,12,6,8,12,11,13]:[6,11,8,12,5,7,10,14,9])[k]*[.7,1,1.55,2.2,3.3,4.5][wave-1]*(1+level*.12))
 }
 // 门
 // 在指定数量的普通排之后插入整排陷阱。正数为固定减员，另一侧人数减半。
@@ -621,8 +691,32 @@ function rollGates(list){
  }
 }
 // 固定路线。左侧数字为武器舱耐久，右侧数组为 [虫群种类, 总生命]，字符串为门。
-function stageRows(){
+// 冰原前两排留给扩编。每波只有左路武器舱能掉落武器，双红门共用一次判定。
+const polarTraps=[
+ {11:[44,'÷2']},
+ {10:['÷2',42],20:[55,'÷2']},
+ {10:[48,'÷2'],19:['÷2',52]},
+ {9:['÷2',25],15:[48,'÷2'],21:['÷2',55]},
+ {11:[45,'÷2'],16:['÷2',50],21:[62,'÷2']}
+]
+function iceRows(){
  const list=[
+  ['+8','+8'],['x2','+8'],[75,[4+level,72]],[148,'S'],
+  ['+16',[0,170]],['S',[4,264]],[358,'x2'],[550,[4,298]],
+  ['+32',[1,460]],[1010,'S'],['F','+24'],[1460,[4,820]],
+  [1820,'x2'],['H',[0,1000]],['+40',[4,1370]],[2690,[4,1160]],
+  ['x2',[4,3550]],[3880,'+40'],['S',[1,3270]],[5450,'F'],
+  ['+64','H'],[7150,[4,3650]],['+48',[4,6550]],[9600,'S']
+ ]
+ // 从冰海开始，早期引入上一关虫种，后段按关卡改变攻防窗口。
+ if(level===1){list[5][1][0]=5;list[13][1][0]=4;list[19][1]='S'}
+ if(level===2){list[5][1][0]=5;list[8][1][0]=6;list[13][1][0]=2;list[10][1]='+32';list[19][1]=[5,1470]}
+ if(level===3){list[5][1][0]=4;list[13][1][0]=6;list[8][1][0]=3;list[18][1][0]=7;list[19][1]=[5,2110]}
+ if(level===4){list[4][0]='+20';list[14][0]='+48';list[17][1]='+48';list[18][1][0]=3;list[5][1][0]=5;list[8][1][0]=7;list[10][1]='+32';list[13][1][0]=6;list[19][1]=[7,2340];list[23][1]=[8,4420]}
+ return list
+}
+function stageRows(){
+ const list=chapter?iceRows():[
   ['+8','+8'],['x2','+8'],[72,[4+level,64]],[144,'+8'],
   ['S',[0,160]],['+16',[1,260]],[320,'x2'],[560,[4,240]],
   ['+32',[3,386]],[930,'S'],['F','+24'],[1330,[4,750]],
@@ -631,10 +725,12 @@ function stageRows(){
   ['H','+64'],[6800,[1,2800]],['+32',[4,6200]],[9300,'S']
  ]
  // 后续关卡交换补给顺序，加入混合虫群。
+ if(!chapter){
  if(level===1){list[5][1][0]=2;list[10][0]='H';list[19][1]='S'}
  if(level===2){list[4][1][0]=6;list[10][1]='+32';list[19][1]=[2,1600]}
  if(level===3){list[5][1][0]=7;list[13][1][0]=6;list[19][1]=[3,2200]}
  if(level===4){list[4][1][0]=5;list[8][1][0]=7;list[15][1][0]=8;list[19][1]=[6,2800];list[23][1]=[8,4200]}
+ }
  for(let i=0;i<list.length;i++){
   const r=list[i]
   if(typeof r[0]==='number')r[0]=Math.round(r[0]*mission.scale)
@@ -645,7 +741,7 @@ function stageRows(){
    r[1][1]=Math.round(r[1][1]*mission.scale*hpBoost)
   }
  }
- for(const [index,options] of Object.entries(trapsByLevel[level]))list[index].trap=options
+ for(const [index,options] of Object.entries((chapter?polarTraps:trapsByLevel)[level]))list[index].trap=options
  rollGates(list)
  return list
 }
@@ -765,7 +861,106 @@ function titan(e,d){
   if(!e.cd)recover(e)
  }
 }
+// 冰原虫群沿右路前进，进入视野即可受击。
+const coldPace=[1.07,1,.96,.91,.91,.92,.78,.95,.86]
+function frostSwarm(e,d,v){
+ const k=e.k
+ let pace=coldPace[k]
+ if(k===0&&e.z>.58)pace=1.27
+ // 霜刃螳有两次短促的跳跃，裂脊蜈蚣按波形窜行。
+ if(k===4&&(e.z>.29&&e.z<.38||e.z>.675))pace=1.56
+ if(k===6&&e.hp<=e.max*.54)pace=1.13
+ if(k===3&&e.z>.6)pace=1.39
+ if(k===7)pace=1.08+.38*Math.sin(e.z*32)
+ if(e.chill>0)pace*=.7
+ e.z+=v*pace;e.cd-=d
+ if(e.z>.355&&e.z<.73&&e.cd<=0){
+  if(k===2)salvo(e,1,3,3,.56,.078)
+  else if(k===3)salvo(e,2,1,9,.42)
+  else if(k===5)salvo(e,1,2,4,.54,.094)
+  else if(k===6)salvo(e,2,1,10,.43)
+  else if(k===7)salvo(e,1,3,3,.7,.079)
+  else if(k===8){
+   salvo(e,3,3,4,.59,.09)
+   salvo(e,2,1,5,.34)
+  }
+  e.cd=k===8?1.42:k===5?1.85:2.35
+ }
+ if(e.z>=(k===1?.82:P)){
+  e.life=0;absorbHit(e.breach,true)
+  boom();burst(X(e.l,e.z),H(e.z),'#93e8ff',24)
+ }
+}
+// 每位首领都有独立的连招。招式开始时锁定车道，蓄力期间换道即可避开。
+const polarSkills=[
+ ['霜镰横斩','双镰回身'],
+ ['冰羽齐射','掠海俯冲'],
+ ['晶棱重炮','碎晶追射'],
+ ['破冰突袭','断层追猎'],
+ ['陨星之雨','星幕俯冲','极夜脉冲']
+]
+function coldLock(e,index){
+ if(!index){e.cycle++;e.cleanDodge=true}
+ e.strike=index;e.counter=false;e.target=p.l;e.follow=index>0
+ e.label=polarSkills[level][index]
+ e.volley=level===2||level===1&&!index||level===4&&index!==1
+ e.buried=level===3
+ let delay=[1.14,1.09,1.08,1.04,.99][level]-(e.rage?.12:0)-.07*index
+ phase(e,1,delay)
+ tone(index?310:155,730,delay*.66,.066,'triangle')
+}
+function coldRecover(e){
+ const combo=level===4&&e.rage?3:level===0&&!e.rage||level===1&&e.cycle%2===1&&!e.rage?1:2
+ if(e.strike+1<combo){coldLock(e,e.strike+1);return}
+ phase(e,0,[1.6,1.38,1.44,1.34,1.32][level]*(e.rage?.81:1))
+ e.counter=e.cleanDodge
+ if(e.counter)tone(560,1140,.17,.05,'triangle')
+}
+function polarTitan(e,d){
+ e.cd=Math.max(0,e.cd-d)
+ if(!e.rage&&e.hp<=e.max*.45){
+  e.rage=true;tone(270,75,.48,.11,'sawtooth')
+  burst(X(e.x,e.z),H(e.z),'#e675ff',24)
+ }
+ const t=e.duration?clamp(1-e.cd/e.duration,0,1):0
+ if(!e.stage){
+  e.z=Math.min(.425,e.z+d*(e.cycle?.11:.29))
+  if(!e.cd)coldLock(e,0)
+ }else if(e.stage===1){
+  const u=ease(Math.min(1,t*1.52))
+  const lean=level===3?.164*u:-(level===1||level===4?.093:.047)*Math.sin(Math.PI*t)
+  moveChief(e,e.fromX+(e.target-e.fromX)*u,e.fromZ+(.425-e.fromZ)*u+lean)
+  if(e.cd)return
+  e.buried=false
+  if(e.volley){
+   const shell=level===2
+   const n=(shell?3:level===1?4:5)+(e.rage?1:0)
+   const speed=shell?.67:level===1?.74:.91,gap=shell?.104:.075
+   salvo(e,shell?2:level===1?1:3,n,shell?13:level===1?9:10,speed,gap)
+   phase(e,4,(P-e.z+(n-1)*gap)/speed+.065)
+   tone(1050,215,.32,.095,'triangle')
+  }else{
+   if(level===3){burst(X(e.x,e.z),H(e.z),A,26);shake=4}
+   phase(e,2,[.44,.37,.4,.32,.335][level]*(e.rage?.85:1))
+   tone(288,65,.3,.11,'sawtooth')
+  }
+ }else if(e.stage===2){
+  moveChief(e,e.target,e.fromZ+(P-e.fromZ)*t*(.35+.65*t))
+  if(e.cd)return
+  if(p.l===e.target)hurt([30,34,32,37,42][level]*(e.rage?1.12:1))
+  shake=7;boom();burst(X(e.x,P),H(P),'#b5eaff',32)
+  e.exitLane=level===3&&e.follow?e.target:-e.target
+  phase(e,3,level===0?.58:.48)
+ }else{
+  const volley=e.stage===4,u=ease(t),exit=volley?-e.target:e.exitLane
+  const arc=level===1?.136:level===2?.045:level===4?.107:.075
+  moveChief(e,e.fromX+(exit-e.fromX)*u,e.fromZ+(.425-e.fromZ)*u-arc*Math.sin(Math.PI*t))
+  if(!e.cd)coldRecover(e)
+ }
+}
 function enemy(e,d,v){
+ if(e.chill>0)e.chill-=d
+ if(e.fracture>0)e.fracture-=d
  // 位移、绘制和碰撞共享 z，不设入场等待或无敌时间。
  if(e.weapon||e.gate){
   e.z+=v
@@ -779,6 +974,11 @@ function enemy(e,d,v){
   return
  }
  e.hit-=d
+ if(chapter){
+  if(e===boss)polarTitan(e,d)
+  else frostSwarm(e,d,v)
+  return
+ }
  if(e===boss){titan(e,d);return}
  let pace=[1.09,1,.97,.92,.91,.92,1,.82,.96][e.k]
  if(e.k===4&&e.z>.65)pace=1.32
@@ -801,12 +1001,22 @@ function enemy(e,d,v){
  }
 }
 function plated(e){
+ if(chapter)return !(e.fracture>0)&&(e.k===6&&e.hp>e.max*.54||e===boss&&level===2&&e.hp>e.max*.72)
  return e.k===7&&e.hp>e.max*.62||e===boss&&level===3&&e.hp>e.max*.7
 }
+function counterBonus(){return chapter&&level>=3?60:35}
 function damage(e,b){
- const armor=plated(e)
+ let bonus=1
+ if(chapter){
+  if(b.gun===1&&b.charged&&e!==boss&&!e.weapon)e.chill=1.3
+  if(b.gun===2&&e.weapon)bonus=1.3
+  if(b.gun===4&&b.charged&&!e.weapon)e.fracture=2
+  if(b.gun===5&&e.hp<=e.max*.5)bonus=1.4
+  if(e.fracture>0)bonus*=1.2
+ }
+ const armor=plated(e)&&!(chapter&&b.gun===2)
  const counter=e===boss&&e.counter
- const multiplier=(counter?1.35:1)*(armor?.5:1)
+ const multiplier=bonus*(counter?1+counterBonus()/100:1)*(armor?.5:1)
  e.hp=Math.max(0,e.hp-Math.ceil(b.dmg*multiplier));e.hit=.055
  let x=X(e===boss?e.x:e.l,e.z),y=Math.max(15,H(e.z))
  burst(x+b.off*S(e.z),y,guns[b.gun].color,3)
@@ -823,29 +1033,40 @@ function damage(e,b){
  if(b.first)pop(x+e.l*56,Math.max(48,y+8),'−'+Math.ceil(b.total*multiplier),counter?G:armor?A:b.charged?guns[b.gun].color:Y,b.charged?20:15)
  if(e.hp>0)return
  e.life=0;kills++;combo=chain>0?combo+1:1;chain=3.6
- score+=[100,150,200,250,120,180,220,270,300,3000+500*level][e.k]+Math.min(10,combo-1)*25
- burst(x,y,R,36);burst(x,y,Y,14);shake=4;boom()
+ score+=(chapter?[130,170,240,275,175,230,285,335,400,4200+650*level]:[100,150,200,250,120,180,220,270,300,3000+500*level])[e.k]+Math.min(10,combo-1)*25
+ burst(x,y,chapter?A:R,36);burst(x,y,chapter?'#f1daff':Y,14);shake=4;boom()
  if(e===boss){warning=0;finish(true)}
 }
 // 每名幸存者贡献 1 点伤害，将齐射合并为有限数量的可见弹道。
 function player(d){
  p.x+=clamp(p.dest-p.x,-9*d,9*d);p.l=p.x<0?-1:1
  p.fast-=d;p.flash-=d;p.cd-=d;p.up-=d;p.muzzle-=d;p.reward-=d
+ if(p.echo>0&&(p.echo-=d)<=0){
+  round(p.echoLane,P-.078,0,0,0,0,p.echoDamage,p.echoDamage,true,0,3,false)
+ }
  if(p.cd<=0){
   p.cd+=(p.fast>0?.085:.15)/(1+p.rate/100)
   p.muzzle=.045
   p.charge+=chargeRate()
   let charged=p.charge>=100
   if(charged)p.charge-=100
-  let total=p.count*(charged?2:1)
+  const power=charged?(chapter&&p.gun===6?3:2):1
+  if(chapter&&p.gun===3&&charged){
+   p.echo=.064;p.echoLane=p.l;p.echoDamage=Math.ceil(p.count*.72)
+  }
+  let total=p.count*power
   let n=Math.min(p.teams.length,7)
   for(let i=0;i<n;i++){
    let dmg=0
    for(let j=i;j<p.teams.length;j+=n)dmg+=forms[p.teams[j]].batch
    round(p.l,P-.078,(i-(n-1)/2)*Math.min(34,88/Math.max(1,n-1)),0,0,0,
-    dmg*(charged?2:1),total,i===0,p.teams[i],p.gun,charged)
+    dmg*power,total,i===0,p.teams[i],p.gun,charged)
   }
-  tone(charged?1280:870-90*p.tier,charged?180:95,.1,.055,'triangle')
+  if(chapter&&p.gun){
+   const pitch=[0,1120,1440,930,540,715,460][p.gun]
+   tone(charged?pitch*1.28:pitch,charged?145:87,.12,.046,'triangle')
+   if(charged)tone(pitch*.86,pitch*.35,.17,.034)
+  }else tone(charged?1280:870-90*p.tier,charged?180:95,.1,.055,'triangle')
  }
 }
 function bullet(b,d){
@@ -886,7 +1107,7 @@ function start(){
  row=score=kills=gates=shake=red=elapsed=combo=chain=warning=scroll=0
  wave=1;boss=null;next=2.6/mission.speed;rows=stageRows()
  p={x:-1,l:-1,dest:-1,count:1,peak:1,missing:0,teams:[],groups:[],front:0,shield:mission.shield,fast:0,flash:0,cd:0,tier:0,up:0,muzzle:0,
-    gun:0,upgrades:0,charge:0,reward:0,opened:0}
+    gun:0,upgrades:0,charge:0,reward:0,opened:0,echo:0,echoDamage:0,echoLane:-1}
  regroup()
  for(const z of [.69,.32,0]){
   const a=rows[row++]
@@ -930,9 +1151,9 @@ function terrain(){
     shape([u-6,v,u-3,v-7,u+4,v-5,u+7,v+1,u,v+3],rock)
     shape([u-6,v,u-3,v-7,u+4,v-5,u,v],light)
    }
-   if(level>0&&j%2===1){
+   if((level>0||chapter)&&j%2===1){
     for(let i=-1;i<=1;i++){
-     let u=x+i*10,v=y+16,h=22+r()*28,f=['',A,'#febb52','#ff4d21','#ee73ff'][level]
+     let u=x+i*10,v=y+16,h=22+r()*28,f=chapter?['#8effff','#69ffdb','#ddc8ff','#45eeff','#f4a3ff'][level]:['',A,'#febb52','#ff4d21','#ee73ff'][level]
      shape([u-8,v-4,u+i*8,v-h,u+7,v-6,u,v+3],f)
      shape([u,v+3,u+i*8,v-h,u+7,v-6],deep+'aa')
     }
@@ -944,7 +1165,7 @@ function terrain(){
 function prepareValley(){
  const main=c
  c=valley.getContext('2d');c.setTransform(2,0,0,2,0,0)
- rect(0,0,450,800,grad(0,800,'#ffd98644','#ff732611','#21122766'))
+ rect(0,0,450,800,chapter?grad(0,800,'#99eeff44','#5673d311','#132e6766'):grad(0,800,'#ffd98644','#ff732611','#21122766'))
  for(let w of [148,132]){
   let outline=[]
   for(let j=0;j<=20;j++)outline.push(225-w*S(j/20),H(j/20))
@@ -955,9 +1176,9 @@ function prepareValley(){
 }
 let valleyLevel=-1
 function ensureFallback(){
- if(valleyLevel===level)return
+ if(valleyLevel===stageID())return
  if(valleyLevel===-1)prepareSoldier()
- terrain();prepareValley();valleyLevel=level
+ terrain();prepareValley();valleyLevel=stageID()
 }
 function bridgeSection(z){
  function slab(x,w,a,b,f){
@@ -966,7 +1187,7 @@ function bridgeSection(z){
   for(let l of [-1,1]){
    let x=l*66-61
    slab(x,122,z,z+.079,'#40636a')
-   slab(x+1,120,z+.002,z+.078,grad(H(z),70,'#294b55','#1c3a46'))
+   slab(x+1,120,z+.002,z+.078,chapter?grad(H(z),70,'#35557d','#1a3557'):grad(H(z),70,'#294b55','#1c3a46'))
    for(let j of [4,109]){
     slab(x+j,9,z+.002,z+.078,'#182f3b')
     slab(x+j+3,3,z+.012,z+.056,'#36555b')
@@ -979,7 +1200,7 @@ function bridgeSection(z){
    slab(edge,12,z,z+.08,'#102532');slab(edge+1,10,z-.012,z+.065,'#688080')
    slab(edge+3,6,z-.012,z+.065,'#273f47')
    for(let j=0;j<3;j++)slab(edge+3,6,z+j*.014,z+j*.014+.007,'#dfad49')
-   slab(edge+1,10,z+.052,z+.06,A)
+   slab(edge+2,8,z,z+.0802,'#235873');slab(edge+4,4,z,z+.0802,'#67d7ed')
   }
   slab(-5,10,z,z+.08,'#091f2a');slab(-4,8,z-.008,z+.062,'#57717a')
   slab(-3,6,z,z+.059,'#334d58');slab(-2,4,z+.01,z+.035,'#a9ecdf')
@@ -989,13 +1210,19 @@ const spore=bake(18,18,1.5,()=>{glow(9,9,9,'#ffe99966');oval(9,9,1.4,1.8,'#efff9
 const mist=bake(1,225,1,()=>rect(0,0,1,225,grad(0,225,'#ffb15977','#ffe0b600')))
 function road(){
  c.drawImage(valley,0,0,450,800)
- for(let i=0;i<60;i+=detail+1){
+ if(!chapter)for(let i=0;i<60;i+=detail+1){
   const x=i*137%450,y=(i*89+scroll*260)%820
   if(Math.abs(x-225)>135*(.756+(.756*14/27/407.7037)*y))c.drawImage(spore,x-9,y-9,18,18)
  }
  const phase=scroll%.08
  for(let i=-1;i<13;i++)bridgeSection(i*.08+phase)
- c.drawImage(mist,0,0,450,225)
+ if(chapter){
+  air()
+  for(let i=0;i<45;i+=1+detail){
+   const x=(i*127+clock*14)%454,y=(i*153+clock*52+scroll*95)%812
+   rect(x,y,1+i%3,1+i%3,'#fcffff9d')
+  }
+ }else c.drawImage(mist,0,0,450,225)
 }
 // 门牌
 const gateImages=new Map()
@@ -1120,7 +1347,125 @@ function desertBug(x,y,s,id,phase,hit,royal=false){
  end()
 }
 // 独立首领轮廓，各自的钳足、翅膀和口器随蓄力动作变化。
+// Canvas 兼容模式也有独立的极寒虫群，动画预绘为 16 帧图集。
+const iceColors=['#ee79c0','#ff8f46','#cf97ff','#579df6','#57e5fe','#4df6d8','#998aff','#51abfd','#ffa1f5']
+function snowBug(x,y,s,k,phase,hit){
+ const shade='#151333',f=hit?'#ffffff':iceColors[k],edge='#ccfbff',lift=Math.sin(phase)*3
+ at(x,y,s)
+ oval(0,7,18,9,'#01081988')
+ if(k===8||k===5)c.translate(0,-4+lift)
+ mirror(i=>{
+  if(k===5){
+   poly([2,9,15,4,29,-16+lift,14,-10,4,-14],f,shade,2)
+   poly([7,5,27,-13+lift,12,3],edge)
+   oval(13,-3,3,3,'#ffcd6a')
+  }else if(k===8){
+   for(let j=0;j<4;j++){
+    const u=8+j*3,v=Math.sin(phase+j*2.2)*4*i
+    poly([u-3,1,u+1,10,u+v,21],null,f,2)
+   }
+  }else{
+   for(let j=0;j<3;j++){
+    const q=lift*i*(j===1?-1:1)
+    poly([6,j*6-12,16,j*7-15+q,20,j*7-4+q],null,shade,4)
+    poly([6,j*6-12,16,j*7-15+q,20,j*7-4+q],null,f,2)
+   }
+  }
+ })
+ if(k===7){
+  for(let j=0;j<5;j++)oval(Math.sin(phase+j*.76)*3,-21+6*j,7+j,6,j%2?'#276bac':f,shade,1.5)
+ }else if(k===6||k===3){
+  for(let j=0;j<3;j++)oval(0,-12+j*6,12+j,8,j===1?'#d2e3ff':f,shade,2)
+ }else{
+  oval(0,-5,k===8?17:k===5?8:11,14,grad(-20,29,f,'#4e68a0',shade),shade,1.7)
+  if(k===1||k===8)oval(0,-9,7,8,k===1?'#ffd046':'#d284ff',f,2)
+ }
+ mirror(i=>{
+  if(k===4)poly([10,-9,18,-13+lift*i,24,5,12,18,17,4],edge,f,2)
+  if(k===3)oval(17,6,6,8,f,edge)
+  if(k===2||k===6)poly([2,-8,12,-25,11,-6],f,edge)
+  poly([3,9,6,19,10,7],edge)
+ })
+ poly([-10,3,0,0,10,3,8,12,0,16,-8,12],shade,f,1.5)
+ for(let i of [-1,1])oval(4.7*i,7,3.1,2.8,'#ff4262','#ffd8a6',.9)
+ end()
+}
+function drawIceLord(x,y,s,id,hit,charging){
+ const f=hit?'#ffffff':iceColors[4+id],dark='#170e38',shell=grad(-37,81,f,'#264f98',dark)
+ const edge='#d1fbff',core=['#5afff8','#ffe77d','#ff7acb','#ff9350','#ff90ff'][id]
+ const u=Math.sin(clock*(charging?15:4))*(charging?5:2.7)
+ at(x,y,s*.83)
+ oval(0,13,49,30,'#000e27ac')
+ if(id===4||id===1)c.translate(0,-4-u)
+ if(id===3)for(let j=0;j<6;j++){
+  const a=j*1.22-2,v=-32+j*9,b=Math.sin(a)*11+u
+  for(let i of [-1,1])poly([b+12*i,v,b+26*i,v-9,b+39*i,v+3,b+37*i,v+10],null,f,4)
+  oval(b,v,15+2*j,14,shell,dark,2)
+  poly([b-5,v,b,v-14,b+6,v],core)
+ }
+ if(id===4){
+  for(let j=0;j<12;j++){
+   at(0,0);c.rotate(Math.PI*j/6)
+   poly([-8,0,4,28,10,51+u,18,55,24,48],null,dark,6)
+   poly([-8,0,4,28,10,51+u,18,55,24,48],null,f,3.5)
+   poly([-12,10,0,56,8,20],grad(16,40,'#56378d',f),edge,1)
+   end()
+  }
+ }
+ mirror(i=>{
+  if(id===1){
+   poly([4,26,41,9,70,-38-u,32,-19,46,-48+u,4,-9],shell,'#88eeff',1.8)
+   poly([7,24,41,7,67,-35,35,2],f)
+   oval(33,-6,8,8,dark,f,2)
+   oval(33,-6,5,5,core)
+  }else if(id!==4&&id!==3){
+   for(let j=0;j<3;j++)poly([14,-28+j*14,37,-35+j*17,49+u,-19+j*19,41,-24+j*18,22,-12+j*11],shell,dark,1.8)
+  }
+ })
+ if(id!==3)oval(0,-5,id===4?34:29,31,shell,dark,2.5)
+ if(id===0){
+  mirror(i=>{
+   at(29,4);c.rotate(.095*u)
+   poly([-13,-8,11,-16,25,1,22,24,-5,40,9,21,10,5],shell,dark,2)
+   poly([14,-10,25,1,22,24,-5,40,13,18],edge)
+   oval(6,-6,8,8,core,f,2)
+   end()
+   for(let j=0;j<3;j++)poly([j*6,-11,j*11+7,-53+j*5,12+j*6,-18],f,edge)
+  })
+ }else if(id===2){
+  for(let j=-1;j<=1;j++){
+   const y=j?-21:-32,x=j*23
+   poly([x-10,y,x,y-23,x+11,y],edge)
+   box(x-12,y,24,31,shell,dark,5)
+   oval(x,y+24,12,12,dark,f,2)
+   oval(x,y+24,7,7,core);glow(x,y+24,15,core+'bd')
+  }
+ }else if(id===4){
+  oval(0,-8,36,34,grad(-42,62,'#faa0f1','#8240c9',dark),f,2)
+  for(let j=-3;j<=3;j++)poly([0,-31,j*8,-17,j*10,5],null,f,2.8)
+  poly([0,-56,12,-31,0,-18,-12,-31],core,edge,2)
+  glow(0,-32,24,core+'b7')
+ }
+ at(0,19)
+ oval(0,0,21,15,dark,f,2)
+ if(id===2||id===4){
+  oval(0,1,12,12,core,dark,2);oval(0,0,4,9,'#fff4cd')
+  for(let j of [-1,1])poly([10*j,-4,23*j,-3,26*j,13,10*j,16,18*j,8],f,edge)
+ }else if(id===1){
+  mirror(()=>{oval(14,0,5,5,'#ff8b4c',Y,1.4)})
+  poly([-11,-9,0,-22,11,-7,0,22],f,edge,1)
+ }else{
+  mirror(()=>{
+   poly([3,0,16,-7,12,3,6,5],'#ff4266','#ffc07e',1.4)
+   poly([14,4,23,7,20,23,11,15,16,14],edge,f)
+   if(id===3)poly([10,-5,23,-20,24,-35,30,-21,23,3],f,edge)
+   for(let j=0;j<2;j++)poly([j*6+1,10,j*6+3,18,j*6+5,10],edge)
+  })
+ }
+ end();end()
+}
 function drawChief(x,y,s,id,hit=false,charging=false){
+ if(chapter){drawIceLord(x,y,s,id,hit,charging);return}
  const f=['#ffbc44','#bbfa66','#ffbc76','#ff6828','#fa86ff'][id]
  const ink='#260f23',hot=hit?'#fff6c6':f
  const beat=Math.sin(clock*9),lift=charging?1:0
@@ -1184,6 +1529,7 @@ function drawChief(x,y,s,id,hit=false,charging=false){
  end()
 }
 function bug(x,y,s,k,phase,hit){
+ if(chapter){snowBug(x,y,s,k,phase,hit);return}
  if(k>=4)return desertBug(x,y,s,k-4,phase,hit)
 
  at(x,y,s)
@@ -1224,7 +1570,7 @@ function swarm(l,z,k,hp,hit=false){
  at(X(l,z),H(z),S(z))
  if(big)drawChief(0,0,2.09,level,hit,boss.stage===1)
  else{
-  const sheet=bugFrames[k]||(bugFrames[k]=bugSheet(k))
+  const sheet=bugFrames[chapter*9+k]||(bugFrames[chapter*9+k]=bugSheet(k))
   for(let j=0;j<6;j++){
    const a=clock*14+j*7,idx=Math.floor(a*8/Math.PI)%16+(hit?16:0)
    c.drawImage(sheet,idx%8*120,Math.floor(idx/8)*112,120,112,
@@ -1245,14 +1591,62 @@ function primePanel(id,w,h){
  panels[id]={sheet}
 }
 function gunIcon(id){
- return weaponIcons[id]||(weaponIcons[id]=bake(110,90,isTouch?1:2,()=>paintGun(id),55,45))
+ return weaponIcons[chapter*7+id]||(weaponIcons[chapter*7+id]=bake(110,90,isTouch?1:2,()=>paintGun(id),55,45))
 }
 function gunArt(id,x,y,s,angle=-.37){
  const image=gunIcon(id)
  at(x,y,s);c.rotate(angle)
  c.drawImage(image,-55,-45,110,90);end()
 }
+function iceWeaponIcon(id){
+ const f=iceArms[id].color,dark='#0a1931',armor=grad(-13,28,'#ecfdff','#739ed4','#17467d',dark)
+ const full=()=>{oval(0,0,13,13,dark,f,2);oval(0,0,8,8,f);oval(0,0,4,4,'#fff')}
+ if(id===3){
+  for(let j=0;j<3;j++){
+   poly([4,-15,24,-17,36,-8,43,8,17,0,-3,10],armor,dark,2)
+   poly([3,-6,28,-14,38,-4,22,-7,8,3],f)
+   c.rotate(Math.PI*2/3)
+  }
+  full();return
+ }
+ poly([-30,0,-13,0,-18,22,-26,22],armor,dark,2)
+ box(-42,-10,40,21,armor,dark,4)
+ box(-30,-9,66,18,dark,armor,4)
+ if(id===1){
+  for(const j of [-1,1]){
+   poly([-14,0,-13,j*34,20,j*7],null,f,1.8)
+   poly([7,j*5,26,j*7,0,j*33,-11,j*35],armor,f,2)
+   box(-22,j*7-3,57,6,armor,dark,1)
+   poly([27,j*7-4,46,j*7,27,j*7+4],f)
+  }
+ }else if(id===2){
+  box(-25,-17,32,8,armor,dark,2)
+  for(let i=0;i<5;i++)rect(i*5,-7,2,14,f)
+  for(let i of [-1,1])poly([-18,i*6,28,i*7,48,i*5,32,i*12,-19,i*14],armor,'#486595')
+  poly([20,-4,52,0,20,4],f)
+ }else if(id===4){
+  box(-29,-17,56,34,armor,dark,8)
+  for(let j=0;j<4;j++)rect(10+j*5,-14,3,28,f)
+  box(27,-20,14,40,f,dark,4)
+  box(31,-15,4,30,dark)
+ }else if(id===5){
+  for(const i of [-1,1]){
+   poly([-37,i*20,0,i*17,24,i*15,46,i*3,-19,i*9],armor,f,2)
+   poly([-18,i*7,0,i*2,47,0,-8,i*2],f)
+  }
+  for(let j=0;j<3;j++)oval(2+11*j,0,5,15-j,null,f,2.5)
+ }else{
+  for(const i of [-1,1])for(let j=0;j<3;j++){
+   const y=(3+j*7)*i,x=10*j
+   poly([x-43,y+i*4,x-24,y,x+4,y-i*5,x-11,y+i*4,x-33,y+i*9],armor,f,2)
+  }
+  poly([0,-5,52,0,0,5],f)
+  for(let j=0;j<3;j++)oval(10+11*j,0,6,14+4*j,null,f,3)
+ }
+ at(-11,0,id===1?.48:id===2?.44:.72);full();end()
+}
 function paintGun(id){
+ if(chapter){iceWeaponIcon(id);return}
  const f=guns[id].color,ink='#04091c'
  const silver=grad(-12,23,'#ffffff','#9ec6db','#2c3f6c','#10152f')
  const trim=grad(-15,30,f,'#283966',f)
@@ -1344,7 +1738,7 @@ function weaponPod(e){
 }
 const shotFrames=[]
 function energyShot(x,y,s,b){
- const key=b.gun*2+Number(b.charged)
+ const key=chapter*14+b.gun*2+Number(b.charged)
  const image=shotFrames[key]||(shotFrames[key]=bake(42,66,2,()=>paintEnergyShot(0,0,1,b),21,22))
  c.drawImage(image,x-21*s,y-22*s,42*s,66*s)
 }
@@ -1357,10 +1751,14 @@ function paintEnergyShot(x,y,s,b){
  switch(b.gun){
   case 1: rect(-4,-9,3,17,f);rect(1,-9,3,17,f);break
   case 2: poly([0,-17,4,1,0,10,-4,1],f);break
-  case 3: poly([0,-13,6,0,0,9,-6,0],null,f,2);break
+  case 3:
+   if(chapter){
+    for(let j=0;j<3;j++){poly([0,0,7,-7,10,2,4,-2],f);c.rotate(2*Math.PI/3)}
+   }else poly([0,-13,6,0,0,9,-6,0],null,f,2)
+   break
   case 4: oval(0,0,6,8,f);break
   case 5: poly([1,-15,-5,0,4,0,-3,14],null,f,3);break
-  case 6: poly([-7,4,0,-15,7,4,0,0],f);oval(0,0,6,6,null,f,1.5);break
+  case 6: poly([-7,4,0,-15,7,4,0,0],f);oval(0,0,chapter?10:6,chapter?12:6,null,f,1.5);break
  }
  rect(-1,-6,2,11,'#fff')
  end()
@@ -1621,31 +2019,91 @@ function record(y){
  rect(-1,4,2,5,Y);rect(-6,8,12,2,Y);end()
  txt('最高分',183,y,16,'#d1ecef',0,'left');txt(best,251,y,20,Y,0,'left')
 }
+// 章节按键共用实际可点区域。将不变的星空、星环及标题缓存在一张小画布。
+const titleSheets=[]
+function masthead(){
+ const index=chapter,selectedColor=index?'#78ecff':'#ffcf56'
+ const resolution=Math.min(2,pixel)
+ let sheet=titleSheets[index]
+ if(!sheet||sheet.width!==Math.ceil(450*resolution)){
+  sheet=titleSheets[index]=bake(450,250,resolution,()=>{
+   if(index){
+    rect(0,0,450,248,grad(0,248,'#060d27','#163766','#305eabca','#56dfff00'))
+    glow(218,87,182,'#4ecbff77')
+    for(let n=0;n<2;n++){
+     for(let j=-8;j<=460;j+=2){
+      const a=5.8+n*.8+j*.025,b=70+n*51+Math.sin(a)*18+Math.cos(j*.037)*7
+      const l=20+(.58+.42*Math.cos(a*1.2))*52
+      rect(j,b-l,2.1,l,grad(b-l,l,'#a393ff00',n?'#7e9df936':'#28ffe245','#bafff966'))
+     }
+    }
+    oval(222,98,88,88,grad(10,174,'#ddffff','#83cbfa','#2a70aa33'),'#c1fbffbd',1.3)
+    at(222,95);c.rotate(-.19)
+    oval(0,0,181,27,null,'#7cdaff69',4)
+    oval(0,0,173,25,null,'#c2ffffa3',1)
+    end()
+    oval(346,32,9,9,grad(23,18,'#d9f8ff','#6498ec','#344086'))
+   }else{
+    rect(0,0,450,235,grad(0,235,'#0a1931','#352944','#a34933ce','#ae543300'))
+    glow(225,87,146,'#ff924571')
+    oval(225,91,82,82,grad(15,154,'#ffde87','#ea6e42','#84293800'))
+    at(225,94);c.rotate(-.22);oval(0,0,161,19,null,'#ffdfa77a',2);end()
+   }
+   for(let j=0;j<70;j++){
+    const x=(j*113+73)%450,y=(j*71+14)%152
+    if((x-222)**2+(y-91)**2<8300)continue
+    rect(x,y,j%3?.96:1.8,1.45,index?'#e2fdffcd':'#ffe4bcbb')
+    if(index&&j%10===0)glow(x,y,5,'#92edffbb')
+   }
+   at(225,34)
+   mirror(()=>{
+    for(let j=0;j<3;j++)poly([47+j*13,-7,58+j*13,-7,51+j*13,7,40+j*13,7],selectedColor)
+    rect(91,-1,51,2,selectedColor)
+   });txt('星 际',0,0,24,index?'#ddfaff':'#fff2bb',4);end()
+   at(221,92,1.11,1.01);c.transform(1,0,-.13,1,0,0)
+   txt('虫群防线',0,6,72,index?'#2f74c4':'#b4532c',13)
+   txt('虫群防线',0,0,72,index?grad(-38,78,'#ffffff','#daffff','#66d8fe'):grad(-38,78,'#fff','#fff0cc','#ffb44e'),7);end()
+   for(const j of [0,1]){
+    const x=25+j*204,active=j===index,hue=j?'#6be7ff':'#ffcc5c'
+    const ink=active?'#041829':hue
+    box(x,146,196,40,'#041220da','#061629',9)
+    box(x,143,196,40,active?grad(143,40,j?'#b6fbff':'#fff0a4',hue,j?'#3ab8ee':'#ffa838'):'#05162aef',active?'#fff8dd':hue,9)
+    if(active)poly([x+86,183,x+110,183,x+98,190],hue)
+    at(x+22,163)
+    if(j){
+     for(let n=0;n<6;n++){
+      rect(-1,-12,2,12,ink)
+      poly([-3.8,-9,0,-6,3.8,-9],null,ink,1.6)
+      c.rotate(Math.PI/3)
+     }
+    }else{
+     oval(-3,-4,6,6,ink)
+     poly([-13,6,-3,0,4,3,11,-1,13,6],ink)
+     poly([-12,9,1,6,12,7,8,10,-8,10],ink)
+    }
+    end()
+    txt(j?'第二章':'第一章',x+60,163,14,ink)
+    rect(x+87,154,1,17,active?'#061f4066':'#a8def15c')
+    txt(chapterTitles[j],x+140,163,19,active?'#03192b':'#ecf9ff')
+   }
+  })
+ }
+ c.drawImage(sheet,0,0,450,250)
+}
 function home(){
  const top=mission.drops[5],quality=guns[top]
- const need=Math.round((mission.drops.indexOf(top)===3?1700:3500)*mission.scale)
  if(!scene3D){
-  weaponPod({weapon:top,z:.468,hp:need,max:need})
-  swarm(1,.463,level+4,Math.round(120*mission.scale))
-  gate(-1,.61,'+8')
-  drawChief(X(1,.61),H(.61)-17,1.96,level)
+  drawChief(225,302,chapter?2.31:2.17,level)
+  for(const i of [-1,1]){
+   machine(level>=3?5:1,225+i*145,365,1.25)
+   for(let j=0;j<2;j++){
+    const t=(clock*.9+j*.5+(i>0?.25:0))%1
+    diamond(225+i*(111-57*t),332-60*t,.73,Y)
+   }
+  }
  }
  rect(0,340,450,460,grad(340,275,'#03111e00','#051729f5','#041324','#031121'))
- rect(0,0,450,235,grad(0,235,'#0a1931','#352944','#a34933ce','#ae543300'))
- for(let j=0;j<39;j++)rect((j*113)%450,j*71%152,j%3?1:2,1.5,'#ffe4bcbb')
- glow(225,87,146,'#ff924571')
- oval(225,91,82,82,grad(15,154,'#ffde87','#ea6e42','#84293800'))
- at(225,94);c.rotate(-.22);oval(0,0,161,19,null,'#ffdfa77a',2);end()
- at(225,35)
- mirror(()=>{
-  for(let j=0;j<3;j++)poly([47+j*13,-7,58+j*13,-7,51+j*13,7,40+j*13,7],Y)
-  rect(91,-1,51,2,'#ffcc7c')
- });txt('星 际',0,0,24,'#fff2bb',4);end()
- at(221,94,1.12,1.04);c.transform(1,0,-.13,1,0,0)
- txt('虫群防线',0,6,72,'#b4532c',13)
- txt('虫群防线',0,0,72,grad(-38,78,'#fff','#fff0cc','#ffb44e'),7);end()
- box(99,145,252,34,'#261729ee','#ffba5e')
- txt('第一章    /    荒漠星球',225,162,18,'#ffda86')
+ masthead()
  const live=!mute&&ac&&ac.state==='running'&&playing&&playing.id==='A1'
  const hue=live?A:'#c4dce6'
  box(135,402,180,32,'#041828e6',live?'#32939f':'#496275',8)
@@ -1658,9 +2116,9 @@ function home(){
  rect(38,444,103,2,Y)
  for(let i=0;i<4;i++)poly([145+i*9,444,151+i*9,444,148+i*9,448,142+i*9,448],'#ffba4f')
  rect(38,497,375,1,'#2a495d')
- txt('1-'+(level+1)+'   '+mission.name,38,473,22,Y,0,'left')
+ txt(stageNumber()+'   '+mission.name,38,473,22,Y,0,'left')
  box(298,454,116,36,'#123447','#477086')
- txt('进化图鉴',349,472,15,A);arrow(399,472,.43,A)
+ txt('战术图鉴',349,472,15,A);arrow(399,472,.43,A)
  rect(69,530,312,3,'#274352')
  rect(69,530,Math.min(4,cleared)*78,3,G)
  for(let i=0;i<5;i++){
@@ -1676,7 +2134,7 @@ function home(){
  }
  if(lockedTime>0)txt('先完成上一关解锁',225,579,17,Y)
  else {
-  txt(mission.mob+'  /  '+mission.chief,40,579,16,'#ffe4b3',0,'left')
+  txt(mission.mob+'  /  '+mission.chief,40,579,16,chapter?'#ccf7ff':'#ffe4b3',0,'left')
   box(293,565,116,28,'#06121f',quality.color,6)
   txt('最高 '+quality.grade+'品质',351,579,14,quality.color)
  }
@@ -1708,8 +2166,8 @@ function modelCard(){
  rect(44,565,65,2,f)
  if(armory){
   const drops=mission.drops,first=drops.indexOf(i+1)
-  txt('基础充能 '+item.charge+'    ·    满能双倍齐射',225,593,18,f)
-  txt('1-'+(level+1)+'  '+mission.name+'    /    '+(first<0?'本关无掉落':'第 '+(first+1)+'–'+(drops.lastIndexOf(i+1)+1)+' 波可获得'),225,629,16,'#b9d8e8')
+  txt('基础充能 '+item.charge+'   ·   '+(item.trait||'满能双倍齐射'),225,593,chapter?16:18,f)
+  txt(stageNumber()+'  '+mission.name+'    /    '+(first<0?'本关无掉落':'第 '+(first+1)+'–'+(drops.lastIndexOf(i+1)+1)+' 波可获得'),225,629,16,'#b9d8e8')
  }else{
   txt(bonuses(item),225,593,19,f)
   const next=forms[i+1]
@@ -1717,15 +2175,110 @@ function modelCard(){
  }
  primary(690,'返回图鉴')
 }
-function drawGuide(){
- if(inspect>=0){modelCard();return}
- if(!scene3D)rect(0,0,450,800,grad(0,800,'#092538','#020e1a','#061927'))
- for(let i=0;i<2;i++){
-  let active=i===Number(armory)
-  box(26+180*i,21,174,44,active?'#144557':'#081522',active?A:'#426579')
-  txt(i?'进阶武器':'机械进化',113+180*i,43,19,active?A:'#aec7d4')
+// 战术图鉴只在打开时取出本章模型，列表用小模型，独立转台用完整网格。
+const archiveOrder=[4,5,6,7,8,0,1,2,3]
+const desertSpecies=['跳虫','爆虫','刺蛇','蟑螂',...dunes.map(m=>m.mob)]
+const swarmNotes=[
+ [
+  ['疾行','快速逼近防线','先在右路清掉，再回左路破舱'],
+  ['自爆','到达近战范围就会自爆','留意爆炸距离，提前集火'],
+  ['脊针','从中距离射出三枚脊针','横移到左路躲开直线弹道'],
+  ['强酸','喷出一枚慢速酸球','酸球飞过后再换回右路'],
+  ['钳击','接近防线时突然加速','趁远处移动慢，尽早消灭'],
+  ['毒雨','连发两枚腐蚀毒球','等第二枚毒球通过再换道'],
+  ['潜地','钻入沙层时无法命中','趁潜地攻击左路，出土后集中火力'],
+  ['重甲','装甲完整时伤害减半','连续齐射击穿外壳'],
+  ['电弧','向防线快速连射两枚电弧','见到电光时先换到左路']
+ ],[
+  ['跃行','靠近防线时加速弹跳','别让看似缓慢的雪蚤冲过防线'],
+  ['爆裂','抵近防线就会引爆冰囊','提早消灭，护盾可以吸收漏怪损失'],
+  ['冰针','一次发射三根冰针','换到左路，等最后一根冰针飞过'],
+  ['冰锤','抛出冰锤后加速冲锋','抓住冰锤飞行时的空档集火'],
+  ['突跃','冲锋途中会突然加速两次','优先消灭或用霜牙双弩减速'],
+  ['冰羽连射','成对射出冰羽，间隔较短','向左换道，避开两枚冰羽后反击'],
+  ['镜甲','高耐久时减伤，破甲后加速','冰锥磁轨枪可以无视镜甲'],
+  ['连刺','交替加速和减速，连发三针','留在左路躲完三针再回来'],
+  ['星幕','混发快慢两种冰晶弹','最后的冰球较慢，别急着换回右路']
+ ]]
+const lordNotes=[
+ ['巨钳突进后跳到对侧车道','毒雨与俯冲交替，低空横移','钻地后突袭，狂暴会再扑一次','重甲保护，双重冲撞分别锁定','电弧风暴后追踪俯冲'],
+ ['狂暴时追加回身镰击','齐射后横飞，交替追加俯冲','重甲覆盖，连续两轮晶棱炮','潜入冰层，从脚下连续突袭','星雨、俯冲，狂暴追加极夜脉冲']
+]
+function archiveName(i){
+ return i<9?(chapter?frostNames:desertSpecies)[archiveOrder[i]]:campaign[i-9].chief
+}
+function archiveColor(i){
+ return i<9?(chapter?iceColors[archiveOrder[i]]:'#ffa377'):(chapter?'#f3c4ff':'#ffcc65')
+}
+function archiveX(i){
+ return i<12?88+(i%3)*137:156.5+(i-12)*137
+}
+function archiveY(i){
+ return i<9?103+106*Math.floor(i/3):455+108*Math.floor((i-9)/3)
+}
+function archiveGrid(){
+ if(scene3D)rect(0,70,450,614,'#061424')
+ const name=chapterTitles[chapter],ink=chapter?'#82eeff':'#ffc075'
+ const heading=(title,y)=>{
+  for(const x of [24,321])rect(x,y,105,1,'#3f667a')
+  txt(title,225,y,16,ink)
  }
- txt(armory?'1-'+(level+1)+'  '+mission.name+'   ·   最高 '+guns[mission.drops[5]].grade+'品质':'人数达标解锁，整批进化，余员继续参战',225,91,16,armory?guns[mission.drops[5]].color:'#aed2dd')
+ heading(name+'   /   普通虫群',85);heading('关卡首领',436)
+ for(let i=0;i<14;i++){
+  const x=archiveX(i),y=archiveY(i),f=archiveColor(i),lord=i>=9
+  box(x-64,y,128,99,lord?'#19223f':'#0d2236',lord?'#755b82':'#35546b',10)
+  if(scene3D)c.clearRect(x-59,y+8,118,62)
+  else if(lord)drawChief(x,y+40,chapter?.55:.61,i-9)
+  else bug(x,y+41,1.09,archiveOrder[i],0,false)
+  poly([x+40,y+9,x+53,y+9,x+53,y+21],null,f,1.5)
+  poly([x+44,y+18,x+53,y+9],null,f,1.5)
+  txt(archiveName(i),x,y+83,16,f)
+ }
+}
+function archivePage(){
+ const i=inspect,lord=i>=9,k=lord?i-9:archiveOrder[i],f=archiveColor(i)
+ const info=lord?campaign[k]:swarmNotes[chapter][k]
+ const heading=lord?'关卡首领    /    '+(chapter+1)+'-'+(k+1)+' '+info.name:'普通虫群    /    '+info[0]
+ if(!scene3D){
+  rect(0,0,450,800,grad(0,800,'#112942','#02101d','#031a2e'))
+  glow(225,320,184,f+'38')
+  oval(225,407,149,39,'#11314d','#54748c',2)
+  if(lord)drawChief(225,326,chapter?2.36:2.54,k)
+  else bug(225,305,5.3,k,clock*4,false)
+ }
+ rect(0,0,450,156,grad(0,156,'#112d42','#06132400'))
+ box(18,16,136,40,'#092033','#46718a',8)
+ arrow(36,36,-.6,A);txt('虫群档案',95,36,17,'#c9eaff')
+ txt(String(i+1).padStart(2,'0')+'   /   14',225,36,16,'#9ac4dc')
+ txt(archiveName(i),225,99,33,f,3)
+ txt(heading,225,137,16,'#c8d9e6')
+ for(const j of [-1,1]){
+  const x=225+j*176
+  box(x-23,494,46,45,'#102539',f,9)
+  arrow(x,516,j*.86,f)
+ }
+ txt(scene3D?(spinning?'左右拖动旋转模型':'轻触模型恢复旋转'):'轻触箭头查看其他虫群',225,506,16,'#bddcec')
+ for(let j=0;j<14;j++)rect(130+13.8*j,529,10,4,j===i?f:'#314760')
+ box(25,564,400,95,grad(564,95,'#113247','#091c2e'),'#39586e',13)
+ rect(44,565,65,2,f)
+ txt(lord?lordNotes[chapter][k]:info[1],225,593,18,f)
+ txt(lord?info.tip:info[2],225,628,16,'#bfd9ed')
+ primary(690,'返回图鉴')
+}
+function drawGuide(){
+ if(inspect>=0){if(bestiary)archivePage();else modelCard();return}
+ if(!scene3D)rect(0,0,450,800,grad(0,800,'#092538','#020e1a','#061927'))
+ for(let i=0;i<3;i++){
+  let active=i===bookTab()
+  box(18+124*i,21,118,44,active?'#144557':'#081522',active?A:'#426579')
+  txt(['机械进化','虫群档案','进阶武器'][i],77+124*i,43,17,active?A:'#aec7d4')
+ }
+ if(bestiary){
+  archiveGrid()
+  primary(690,mode==='home'?'返回首页':'返回')
+  return
+ }
+ txt(armory?stageNumber()+'  '+mission.name+'   ·   最高 '+guns[mission.drops[5]].grade+'品质':'人数达标解锁，整批进化，余员继续参战',225,91,16,armory?guns[mission.drops[5]].color:'#aed2dd')
  if(armory){
   for(let i=1;i<=6;i++){
    let w=guns[i],y=159+86*(i-1),active=mode!=='home'&&i===p.gun
@@ -1737,12 +2290,17 @@ function drawGuide(){
    rect(26,y-21,3,42,w.color)
    if(!scene3D)gunArt(i,78,y,.83)
    txt(w.grade+' · '+w.name,133,y-12,17,w.color,0,'left')
-   txt('基础充能 '+w.charge+(first<0?'':'   本关最高 '+(w.charge+2*(last-first)+1)),133,y+15,14,'#e1f3ff',0,'left')
+   txt(chapter?'充能 '+w.charge+'  ·  '+w.trait:'基础充能 '+w.charge+(first<0?'':'   本关最高 '+(w.charge+2*(last-first)+1)),133,y+15,chapter&&active?12.6:14,'#e1f3ff',0,'left')
    txt(span,408,y-11,14,first<0?'#a0b0c3':w.color,0,'right')
-   if(active)txt(p.upgrades?'强化 +'+p.upgrades:'已装备',408,y+15,14,Y,0,'right')
+   if(active){
+    const tag=p.upgrades?'强化 +'+p.upgrades:'已装备'
+    if(chapter)txt(tag,408,y+16,13,Y,0,'right')
+    else txt(tag,408,y+15,14,Y,0,'right')
+   }
    c.globalAlpha=1
   }
-  txt('同款每次强化 +1，充能满 100 触发双倍齐射',225,657,14,Y)
+  txt(chapter?'同款强化 +1   ·   满能双倍齐射，金色武器三倍':'同款每次强化 +1，充能满 100 触发双倍齐射',225,657,14,Y)
+  if(chapter&&scene3D)txt('轻触武器查看 3D 模型',225,678,14,'#8fc5d5')
  }else{
  forms.forEach((f,i)=>{
   let y=161+91*i,active=mode!=='home'&&p.groups[i]>0
@@ -1790,7 +2348,7 @@ function drawEvolution(){
   let hue=weapon?guns[p.gun].color:f.color
   rect(0,748,450,2,hue)
   txt(weapon?(p.upgrades?'强化 · ':'装备 · ')+gunName():'进化 · '+forms[p.tier].name+' ×'+p.groups[p.tier],225,764,18,hue)
-  txt(weapon?guns[p.gun].grade+'  ·  每轮充能 '+chargeRate()+'  ·  满能双倍':forms[p.tier].batch+' 人一台  ·  '+bonuses(forms[p.tier]),225,787,14)
+  txt(weapon?guns[p.gun].grade+'  ·  每轮充能 '+chargeRate()+'  ·  '+(guns[p.gun].trait||'满能双倍'):forms[p.tier].batch+' 人一台  ·  '+bonuses(forms[p.tier]),225,787,14)
  }else{
   txt(f.name+' ×'+(p.groups[p.front]||0),18,769,16,f.color,0,'left')
   txt(to?to.need+'人解锁'+to.name:'全机型已解锁',432,769,15,'#e0f4ff',0,'right')
@@ -1806,7 +2364,7 @@ function soldierInfo(){
  txt('幸存人数',19,26,14,G,0,'left')
  txt(p.count,19,51,24,red>0?R:'white',0,'left')
  if(p.shield)txt('盾'+p.shield,107,51,14,A,0,'right')
- txt('1-'+(level+1)+(boss?'  首领':'  波次 '+wave+'/6'),62,74,14,A)
+ txt(stageNumber()+(boss?'  首领':'  波次 '+wave+'/6'),62,74,14,A)
  for(let i=0;i<6;i++)rect(19+i*15,87,11,4,i<wave?A:'#305269')
 }
 function scoreInfo(){
@@ -1847,10 +2405,10 @@ function overlay(){
  }
  box(35,139,380,538,grad(139,538,'#112e42','#061927','#051522'),f,24)
  rect(61,140,86,2,f);rect(306,140,85,2,f)
- txt('1-'+(level+1)+'   '+mission.name+'   ·   '+elapsed.toFixed(1)+' 秒',225,161,14,'#c4d7eb')
- txt(stop?'战斗暂停':win?(level===4?'荒漠星球通关':'据点已攻克'):'防线失守',225,190,27,f)
+ txt(stageNumber()+'   '+mission.name+'   ·   '+elapsed.toFixed(1)+' 秒',225,161,14,'#c4d7eb')
+ txt(stop?'战斗暂停':win?(level===4?chapterTitles[chapter]+'通关':'据点已攻克'):'防线失守',225,190,27,f)
  box(108,213,234,32,'#09263c','#345267')
- txt('编队图鉴  ·  '+gunName(),219,229,15,forms[p.tier].color)
+ txt('战术图鉴  ·  '+gunName(),219,229,15,forms[p.tier].color)
  arrow(321,229,.48,A)
  let list=['幸存人数','最多人数','击杀敌群','击破武器舱','通过门数','得分'],values=[p.count,p.peak,kills,p.opened,gates,score]
  for(let i=0;i<list.length;i++){
@@ -1859,7 +2417,7 @@ function overlay(){
   txt(values[i],365,264+i*32,21,i===0?f:'white',0,'right')
  }
  record(484)
- primary(533,stop?'继续战斗':win?(level===4?'返回章节':'下一关'):'重试本关')
+ primary(533,stop?'继续战斗':win?(level===4?(chapter?'返回章节':'前往极寒星球'):'下一关'):'重试本关')
  txt('重玩本关',144,633,16,'#c2dee6')
  txt('关卡选择',306,633,16,A)
 
@@ -1896,12 +2454,12 @@ function battleCue(e){
   end()
  }else if(e.counter){
   box(x-67,y-17,134,34,'#032b27ee',G,6)
-  txt('反击 +35%',x,y-2,18,G,3)
+  txt('反击 +'+counterBonus()+'%',x,y-2,18,G,3)
   bar(x-55,y+10,110,3,e.cd/e.duration,G)
  }else if(e.stage===0&&p.l!==lane)txt(lane===1?'右路反击  →':'←  左路反击',x,y,18,Y,4)
 }
 function drawBreak(e){
- const t=1-e.fade/BREAK_TIME,hue=e.weapon?guns[e.weapon].color:'#ff9b67'
+ const t=1-e.fade/BREAK_TIME,hue=e.weapon?guns[e.weapon].color:chapter?'#b4fcff':'#ff9b67'
  const x=X(e.l,e.z),y=Math.max(18,H(e.z))+t*26
  if(scene3D){
   c.globalAlpha=Math.min(1,(1-t)*2)
@@ -1914,7 +2472,7 @@ function drawBreak(e){
  oval(0,0,30+44*t,21+32*t,null,hue,3)
  if(e.weapon)gunArt(e.weapon,0,-3,1-.22*t)
  else{
-  const sheet=bugFrames[e.k]||(bugFrames[e.k]=bugSheet(e.k))
+  const sheet=bugFrames[chapter*9+e.k]||(bugFrames[chapter*9+e.k]=bugSheet(e.k))
   const size=56*(1-t)
   for(let j=0;j<6;j++)c.drawImage(sheet,j*120,t<.14?224:0,120,112,
    formationX[j]*(1+t)-size/2,formationY[j]*(1+t)-size/2,size,size)
@@ -1956,12 +2514,30 @@ function gateLift(z){
  const target=501+60*delta*(1-.5*delta)
  return Math.max(0,((400-target)*(1-t*14/27)-(400-615.111111*t))/(VERTICAL+(400-target)*DEPTH)-25)
 }
+// 门牌在同一局中反复出现。使用源分辨率固定的字图，避免透视变化触发逐帧字形栅格化。
+const archGlyphs=new Map(),armLabels=[]
+function gateMark(k){
+ let image=archGlyphs.get(k)
+ if(!image){
+  const text=typeof k==='number'?'−'+k:k
+  image=bake(110,51,2,()=>txt(text,0,1,text.length>=4?28:34,'white',4.5),55,25.5)
+  if(archGlyphs.size>=44)archGlyphs.delete(archGlyphs.keys().next().value)
+  archGlyphs.set(k,image)
+ }
+ return image
+}
+function armLabel(id){
+ const key=chapter*7+id,w=guns[id]
+ return armLabels[key]||(armLabels[key]=bake(122,27,2,()=>{
+  box(-58,-11,116,22,'#061629f5',w.color,4)
+  txt(w.grade[0]+' · '+w.name,0,0,15.5,w.color,2)
+ },61,13.5))
+}
 function archText(l,z,k){
  const h=25+gateLift(z),s=.756/(1-(z-21/LENGTH)*14/27-DEPTH*h)
  at(225+l*66*s,projectY(z,-21,h),s)
  if(!buffs[k]){
-  const text=typeof k==='number'?'−'+k:k
-  txt(text,0,1,text.length>=4?28:34,'white',4.5)
+  c.drawImage(gateMark(k),-55,-25.5,110,51)
  }else{
   if(k==='H'){rect(-6,-16,12,32,'white');rect(-16,-6,32,12,'white')}
   if(k==='S')poly([0,-15,14,-10,12,5,0,16,-12,5,-14,-10],'#057967','white',4)
@@ -1969,6 +2545,11 @@ function archText(l,z,k){
  }
  end()
 }
+function mobLabel(e){
+ const name=chapter?frostNames[e.k]:campaign[e.k-4].mob
+ return name+(plated(e)?' · 甲':e.fracture>0?' · 碎甲':e.chill>0?' · 缓速':'')
+}
+const frostNames=['弹雪蚤','雹囊虫','冰针虫','冰锤甲虫',...frostCampaign.map(m=>m.mob)]
 function labels3D(e){
  const z=e.z,s=S(z),y=H(z)
  if(e.gate){
@@ -1978,8 +2559,7 @@ function labels3D(e){
   const w=guns[e.weapon],f=w.color,x=X(-1,z)
   at(x,y,s)
   const above=(projectY(z,-49,45)-y)/s,below=(projectY(z,49,4)-y)/s
-  box(-58,above-10,116,22,'#061629f5',f,4)
-  txt(w.grade[0]+' · '+w.name,0,above+1,15.5,f,2)
+  c.drawImage(armLabel(e.weapon),-61,above-12.5,122,27)
   box(-49,below-14,98,29,'#061327f7',f,5)
   txt('还需 '+e.hp,0,below-3,e.hp<10000?18:16,'white',3)
   bar(-41,below+7,82,3.5,e.hp/e.max,f)
@@ -1988,12 +2568,12 @@ function labels3D(e){
   const x=X(1,z),dy=projectY(z,70,0)
   const hpY=Math.max(16,projectY(z,-68,29))
   at(x,hpY,s);txt(e.hp,0,0,e.hp>9999?27:32,'white',5);end()
-  if(e.k>=4&&e.z>.18)txt(campaign[e.k-4].mob+(plated(e)?' · 甲':''),x,dy,15,'#ffe297',3)
-  if(e.breach&&e.z>.48)txt('漏怪 −'+e.breach+' 人',x,dy+(e.k>=4?19:0),15,'#ffb896',4)
+  if((chapter||e.k>=4)&&e.z>.18)txt(mobLabel(e),x,dy,15,'#ffe297',3)
+  if(e.breach&&e.z>.48)txt('漏怪 −'+e.breach+' 人',x,dy+(chapter||e.k>=4?19:0),15,'#ffb896',4)
  }else if(e.stage===3){
   for(let j=1;j<=3;j++){
    const dx=(e.fromX-e.x)*j*.095,dz=(e.fromZ-e.z)*j*.095
-   oval(X(e.x+dx,z+dz),H(z+dz),40-6*j,16-3*j,null,'#ffaa66ac',3)
+   oval(X(e.x+dx,z+dz),H(z+dz),40-6*j,16-3*j,null,chapter?'#89ffffac':'#ffaa66ac',3)
   }
  }
 }
@@ -2013,10 +2593,10 @@ function light(x,y,r,f){
 
 let haze,litLevel=-1
 function air(){
- if(litLevel!==level){
+ if(litLevel!==stageID()){
   const f=mission.sand[0]
   haze=bake(1,207,1,()=>rect(0,0,1,207,grad(0,207,f+'30',f+'00')))
-  litLevel=level
+  litLevel=stageID()
  }
  c.drawImage(haze,0,0,450,207)
 
@@ -2033,11 +2613,11 @@ function field(){
   else if(e.gate)gate(e.l,e.z,e.k)
   else if(e.buried){
    const x=X(e===boss?e.x:e.l,e.z),y=H(e.z)
-   oval(x,y,50,18,'#ba633c',Y,2);oval(x,y,34+4*Math.sin(clock*13),11,'#763835',Y)
-   txt('潜地',x,y,15,'white',3)
+   oval(x,y,50,18,chapter?'#4392df':'#ba633c',chapter?A:Y,2);oval(x,y,34+4*Math.sin(clock*13),11,chapter?'#182556':'#763835',chapter?A:Y)
+   txt(chapter?'潜冰':'潜地',x,y,15,'white',3)
   }else{
    if(e===boss&&e.stage===3){
-    const hue=level===4?'#ff84f9':'#ffab58'
+    const hue=level===4?'#ff84f9':chapter?'#60fff5':'#ffab58'
     for(let j=1;j<=3;j++){
      const dx=(e.fromX-e.x)*j*.095,dz=(e.fromZ-e.z)*j*.095
      oval(X(e.x+dx,e.z+dz),H(e.z+dz),40-6*j,16-3*j,null,hue+'a8',3)
@@ -2045,7 +2625,7 @@ function field(){
    }
    swarm(e===boss?e.x:e.l,e.z,e.k,e.hp,e.hit>0)
    if(e.breach&&e.z>.48)txt('漏怪 −'+e.breach+' 人',X(1,e.z),H(e.z)+48*S(e.z)+20,15,'#ffab89',4)
-   if(e!==boss&&e.k>=4&&e.z>.2)txt(campaign[e.k-4].mob+(plated(e)?' · 甲':''),X(1,e.z),H(e.z)+48*S(e.z),14,'#ffe297',3)
+   if(e!==boss&&(chapter||e.k>=4)&&e.z>.2)txt(mobLabel(e),X(1,e.z),H(e.z)+48*S(e.z),14,'#ffe297',3)
   }
  }
  if(!scene3D)for(let b of shots){
@@ -2053,6 +2633,7 @@ function field(){
   let x=X(b.l,b.z)+b.off*S(b.z),y=H(b.z)
   if(!b.kind&&b.total===1)x+=19*clamp((b.z-.57)*4,0,1)
   let color=b.kind===3?'#e183ff':b.kind===2?'#afff27':b.kind?R:b.tier&&b.off?forms[b.tier].color:Y
+  if(chapter&&b.kind)color=['','#ff6983','#ff923b','#ff6de9'][b.kind]
   if(b.gun)energyShot(x,y,S(b.z),b)
   else diamond(x,y,S(b.z)*(b.kind===2?1.6:.86),color)
  }
@@ -2472,6 +3053,18 @@ function createRenderer(gl){
   gl.bufferData(ab,512,gl.DYNAMIC_DRAW)
   obj={vertex,index,instance,handle,count:ic,n:0,data:new Float32Array(128),views:[],foot}
   if(canBind){setupMesh(obj);bindVAO(null)}
+  // 为图鉴测出正交相机下的包围框。这里仍有顶点数据，测一次便可随模型复用。
+  if(/^(?:brood|alpha|winter-lord|rime)/.test(key)){
+   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+   const co=cs(-.19),si=sn(-.19)
+   for(let j=0;j<vc;j++){
+    const q=j*6,u=j*24+20
+    const x=floats[q]+signed[u]*.06,y=floats[q+1]+signed[u+1]*.06,h=floats[q+2]+signed[u+2]*.06
+    const a=co*x-si*y,b=.644*(si*x+co*y)-.765*h
+    if(a<left)left=a;if(a>right)right=a;if(b<top)top=b;if(b>bottom)bottom=b
+   }
+   obj.thumb=[(left+right)*.5,(top+bottom)*.5,Math.min(105/(right-left),57/(bottom-top))]
+  }
   models.set(key,obj)
   return obj
  }
@@ -2582,7 +3175,7 @@ function createRenderer(gl){
   }
  }
 
-// 连续的直线梁承重。只在启动时烘焙两张循环纹理，显卡根据距离采样不同分辨率。
+// 连续的直线梁承重。只在启动时烘焙循环纹理，显卡根据距离采样不同分辨率。
  const white='#ffffff',ink='#0b1c2b',steel='#536b81',cyan='#58ecff',gold='#ffb638',hot='#fff8bd'
  const span=112
  const floorProgram=compile(`precision highp float;
@@ -2595,7 +3188,12 @@ function createRenderer(gl){
  void main(){
   vec3 p=vec3(corner.x*128.,620.+corner.y*682.,0.);
   texCoord=vec2(.5+.5*corner.x,(p.y-pan.x)/448.);
-  if(style>.5){
+  if(style>1.5){
+   bool mid=style>3.5;
+   float center=mid?0.:(style>2.5?134.5:-134.5);
+   p=vec3(center+corner.x*(mid?4.3:6.6),620.+corner.y*800.,mid?9.4:17.6);
+   texCoord=vec2(.5+.5*corner.x,(p.y-pan.x)/112.);
+  }else if(style>.5){
    p=vec3(corner.x*550.,420.+corner.y*976.,-126.);
    texCoord=vec2(p.x/442.,(p.y-pan.y)/442.);
   }
@@ -2603,13 +3201,15 @@ function createRenderer(gl){
   gl_Position=project(p);
  }`,`precision mediump float;
  uniform sampler2D surface;
+ uniform vec3 ambientColor;
  uniform vec3 hue;
  varying mediump vec2 texCoord;
  varying mediump float depth;
  void main(){
   vec3 base=texture2D(surface,texCoord).rgb*hue;
-  gl_FragColor=vec4(mix(base,vec3(.78,.62,.46),depth*.26),1.);
+  gl_FragColor=vec4(mix(base,ambientColor,depth*.26),1.);
  }`,['corner'])
+ const ambientColor=uniform('ambientColor',floorProgram)
  const floorShake=uniform('shake',floorProgram),pan=uniform('pan',floorProgram)
  const style=uniform('style',floorProgram),uHue=uniform('hue',floorProgram)
  gl.useProgram(floorProgram);gl.uniform2f(uniform('tilt',floorProgram),VERTICAL,DEPTH)
@@ -2628,7 +3228,10 @@ function createRenderer(gl){
  function noisePattern(seed){
   return ()=>((seed=seed*16807%2147483647)/2147483647)
  }
- const deckMap=surface(512,1024,()=>{
+ const roads=[]
+ function deckTexture(snow){
+  if(roads[snow])return roads[snow]
+  return roads[snow]=surface(512,1024,()=>{
   const r=noisePattern(19)
   rect(0,0,512,1024,'#081b28')
   for(const side of sides){
@@ -2681,7 +3284,64 @@ function createRenderer(gl){
    rect(-124,0,248,1024,shade)
    end()
   }
- })
+  if(snow){
+   // 沿车道接缝积雪，车道中心留给准星和读数。
+   const tint=c.createLinearGradient(0,0,512,0)
+   tint.addColorStop(0,'#537fc762');tint.addColorStop(.5,'#29559540');tint.addColorStop(1,'#537fc762')
+   rect(0,0,512,1024,tint)
+   for(const side of [0,256]){
+    for(const i of [-1,1]){
+     at(side+128,0,i,1)
+     let y=0
+     for(let j=0;j<128;j++){
+      const prev=y;y+=8
+      const depth=4+Math.sin(j*.49)*3+Math.sin(j*.196)*2+r()*6
+      poly([128,prev,128,y+1,126-depth,y+2,125-depth*.7,prev-1],'#aacbdcb5')
+      if(j%2===0)poly([125,prev,126,y+7,119-depth*.78,y+3,120-depth,prev+2],'#e4f8ffdc')
+      if(j%5===0)poly([123,prev+4,119,prev+11,92-r()*25,prev+29,119,prev+6],'#cbe7f97a')
+      if(j%3)rect(93+r()*27,prev,1+r()*4,1+r()*4,'#def6ffab')
+     }
+     end()
+    }
+    for(let j=0;j<4;j++){
+     const center=side+128,y=j*256
+     for(let k=0;k<6;k++){
+      at(center,y+130);c.rotate(k*TAU/6)
+      if(j%2){
+       rect(-2,-39,4,40,'#b7f0ff38')
+       poly([-12,-30,0,-21,12,-30],null,'#b7f0ff38',4)
+      }
+      end()
+     }
+     for(let k=0;k<22;k++){
+      let u=center-94+r()*188
+      poly([u,y+3,u+8,y+3,u-6,y+9+r()*12],'#bce7ff3b')
+     }
+    }
+   }
+  }
+  })
+ }
+ let glacierMap
+ function frozenSea(){
+  if(!glacierMap)glacierMap=surface(512,512,()=>{
+   const r=noisePattern(961)
+   rect(0,0,512,512,'#bed9f3')
+   for(let j=0;j<50;j++){
+    const x=r()*512,y=r()*512,l=15+r()*49
+    for(let sy=-1;sy<=1;sy++)for(let sx=-1;sx<=1;sx++){
+     const a=x+sx*512,b=y+sy*512
+     poly([a-l,b,a-l*.7,b-l*.79,a+l*.31,b-l,a+l,b-l*.22,a+l*.6,b+l*.47,a-l*.17,b+l*.85],
+      j%3===0?'#ffffff55':'#24408820','#ddfaff44',2)
+    }
+   }
+   for(let i=0;i<20;i++){
+    const x=r()*512,y=r()*512,v=r()*38
+    poly([x-38,y-22,x,y-6,x+17,y+v,x+46,y+v+7],null,'#ffffff88',2)
+   }
+  })
+  return glacierMap
+ }
  const dustMap=surface(256,256,()=>{
   const r=noisePattern(95)
   rect(0,0,256,256,'#ecc7a9')
@@ -2694,6 +3354,27 @@ function createRenderer(gl){
   }
   for(let i=0;i<430;i++)rect(r()*256,r()*256,1+r()*2,1+r(),i%2?'#fcf2c446':'#5d2b3240')
  })
+ // 灯槽、芯条和警示色烘在同一张连续表面，避免移动时争夺同一深度。
+ // 把灯带接成长线，低分辨率下也有多像素覆盖，接缝只经过两旁的金属框。
+ function railSurface(median){
+  return surface(64,512,()=>{
+   const shell=c.createLinearGradient(0,0,64,0)
+   for(const [x,f] of [[0,'#7796a7'],[.08,'#84abb9'],[.15,'#466576'],[.39,'#203847'],[.66,'#253b4b'],[.9,'#496775'],[.95,'#6a92a5'],[1,'#364759']])shell.addColorStop(x,f)
+   rect(0,0,64,512,shell)
+   for(const x of [0,48]){
+    rect(x,432,16,63,'#142c3a')
+    rect(x,435,16,20,'#eeb05b')
+    rect(x,466,16,17,'#ffc55b')
+    rect(x,497,16,7,'#91aab4')
+   }
+   rect(12,0,40,512,'#102938')
+   const glow=c.createLinearGradient(12,0,52,0)
+   for(const [x,f] of [[0,'#143345'],[.10,'#18536b'],[.26,'#2c9ab6'],[.35,'#44c8df'],[.48,'#a1f5ff'],[.52,'#a1f5ff'],[.65,'#44c8df'],[.74,'#2c9ab6'],[.90,'#18536b'],[1,'#143345']])glow.addColorStop(x,f)
+   rect(12,0,40,512,glow)
+   if(median)rect(0,0,64,512,'#0e28488d')
+  })
+ }
+ const sideMap=railSurface(false),medianMap=railSurface(true)
  const floorVAO=canBind?makeVAO():null
  function floorLayout(){
   gl.bindBuffer(ab,corners)
@@ -2704,11 +3385,18 @@ function createRenderer(gl){
   if(canBind)bindVAO(floorVAO);else floorLayout()
   gl.useProgram(floorProgram)
   gl.uniform2f(floorShake,dx,dy)
+  if(chapter)gl.uniform3f(ambientColor,.55,.78,.97);else gl.uniform3f(ambientColor,.78,.62,.46)
   gl.uniform2f(pan,scroll*LENGTH%448,scroll*LENGTH%442)
   gl.uniform1f(style,0);gl.uniform3f(uHue,1,1,1)
-  gl.bindTexture(gl.TEXTURE_2D,deckMap);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.bindTexture(gl.TEXTURE_2D,deckTexture(chapter));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
   gl.uniform1f(style,1);gl.uniform3fv(uHue,color(mission.sand[1]))
-  gl.bindTexture(gl.TEXTURE_2D,dustMap);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.bindTexture(gl.TEXTURE_2D,chapter?frozenSea():dustMap);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.uniform3f(uHue,1,1,1)
+  gl.bindTexture(gl.TEXTURE_2D,sideMap)
+  gl.uniform1f(style,2);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.uniform1f(style,3);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.bindTexture(gl.TEXTURE_2D,medianMap)
+  gl.uniform1f(style,4);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
   if(canBind)bindVAO(null)
  }
 
@@ -2716,37 +3404,25 @@ function createRenderer(gl){
   block(0,580,-30,285,1600,18,'#0b1c27')
   block(0,580,-5,9,1600,10,'#0e2432')
   for(const i of sides){
-   block(i*134.5,580,-17,17,1600,25,'#0d2430')
-   block(i*127,580,8,2,1600,1,'#80b1b7',0,.5)
-   block(i*5,580,-1,2,1600,3,'#60868f')
-   block(i*141,580,5,2,1600,5,'#819ba0')
+   block(i*134.5,580,-17,17,1600,24,'#152d3d')
+   block(i*134.5,580,7,13.2,1600,10,'#4a6373',0,10)
+   block(i*5,580,0,2.2,1600,3,'#4e6b7a')
   }
+  block(0,580,0,8.6,1600,9,'#365263')
  })
  const panel=mesh('barricade',()=>{
   for(const i of sides){
-   const x=i*134.5
-   block(x,-3,7,13,103,10,'#506f79',2,10)
-   block(x,-4,17,8,86,0,'#0e2738')
-   block(x,-11,17.5,4.4,39,0,'#30bed8',0,1)
-   block(x,-11,18,2,33,0,'#caffff',0,1)
-   block(i*135,40,3,20,26,18,'#3c5a68',4,10)
-   block(i*135,40,21.4,15,17,0,'#162734')
-   for(let j=0;j<3;j++){
-    const y=32+5*j
-    quad([i*128,y+3,21.85],[i*142,y,21.85],[i*142,y+2.5,21.85],[i*128,y+5.5,21.85],gold,.84)
-   }
+   block(i*135,40,-4,21,26,18,'#3c5a68',3,10)
+   block(i*144,40,14.65,3,17,1.6,'#d99b48',1,.62)
   }
-  block(0,0,5,8.5,span-4,4,'#4c6f7e',1,10)
-  block(0,0,9.3,4.4,span-12,0,'#152a3e')
-  block(0,1,9.7,2.4,31,0,'#8fefed',0,.88)
-  block(0,48,5,12,11,7,'#70909d',1.5,10)
+  block(0,48,1,12,13,6,'#6a8998',1.5,10)
  })
  const brace=mesh('brace',()=>{
   for(let i of sides){
    beam([i*137,0,-139],[i*172,0,-21],10,8,'#263645',4)
    block(i*155,0,-26,46,25,13,'#425364',4)
    block(i*166,0,-12,12,19,5,'#0a2639',2)
-   block(i*166,0,-7,8,12,1,gold,1,.85)
+   block(i*166,0,-6.4,8.7,13,2,gold,1.3,.85)
   }
  })
  // 不规则岩阶、断面和风蚀裂缝由固定种子创建。裂面与岩壁共用边线。
@@ -2805,13 +3481,129 @@ function createRenderer(gl){
    }
   }
  })
- const ores=['#5adbe9','#7dfdff','#ffca49','#ff5429','#f878ff']
- const palette=campaign.map((m,i)=>new Float32Array(m.sand.concat(ores[i]).flatMap(color)))
+ const ores=['#5adbe9','#7dfdff','#ffca49','#ff5429','#f878ff','#49faff','#48ffbb','#deb2ff','#83eeff','#fb8eff']
+ const palette=worlds.flat().map((m,i)=>new Float32Array(m.sand.concat(ores[i]).flatMap(color)))
+ // 冰架由冰下暗面、蓝色冰层、风蚀边和雪盖组成，同一条裂隙两侧共享边缘。
+ const floes=[],landmarks=[]
+ function shelf(id,shallow){
+  const key=id+(shallow?5:0)
+  if(floes[key])return floes[key]
+  return floes[key]=mesh('ice-shelf'+key,()=>{
+   const r=noisePattern(1549+id*401),n=10
+   const base=loop(0,0,0,73,94,n,id*.19)
+   for(let j=0;j<n;j++){
+    const v=base[j],crack=j===id||j===id+4
+    v[0]*=crack?.62:.86+r()*.16;v[1]*=crack?.76:.84+r()*.28
+    v[2]=(shallow?32:74+id*6)+v[0]*.11+v[1]*.035+r()*8
+   }
+   const ring=(s,h,offset)=>base.map(a=>[a[0]*s+offset,a[1]*s,a[2]+h])
+   const chains=[ring(1.13,-141,-3),ring(1.02,-38,-1),ring(.97,-14,0),ring(1,-8,0),ring(.92,0,2)]
+   for(let j=0;j<n;j++){
+    const k=(j+1)%n,deep=j===id||j===id+3
+    for(let i=0;i<4;i++){
+     const lo=chains[i],hi=chains[i+1]
+     const tone=i===0?4:i===1?3:2
+     quad(lo[j],lo[k],hi[k],hi[j],i===2?'#a3d2fe':'#ebfaff',tone,(deep?.7:.96)-r()*.08)
+     if(i===1&&!deep){
+      const a=lo[j],b=hi[j],v=hi[k],c=.11+r()*.24
+      face(a,b,[b[0]+(v[0]-b[0])*c,b[1]+(v[1]-b[1])*c,b[2]+.32],'#c7fbff',2,.82)
+     }
+    }
+    const top=chains[4]
+    face(top[j],top[k],[2,0,base[0][2]+6],j%3?'#f5ffff':'#d9f1ff',2,null,.91+r()*.085)
+   }
+   for(let j=0;j<4;j++){
+    const a=j*.69+id*2,x=cs(a)*(26+j*7),y=sn(a)*46,z=base[0][2]+2
+    const b=loop(x,y,z,8+j*1.3,11+j,5,j*.7)
+    for(let m=0;m<5;m++)face(b[m],b[(m+1)%5],[x+3,y-2,z+8+r()*4],white,2)
+   }
+  })
+ }
+ // 冰晶由三截多边形组成，发亮的棱线来自晶体自身，不加透明相交面。
+ function glacierSpike(x,y,z,u,v,h,w,magic=false){
+  const n=5
+  const lower=loop(x,y,z,w,w*.77,n,.44),r=loop(x+u*.73,y+v*.73,z+h*.7,w*.7,w*.58,n,.44)
+  const tip=[x+u,y+v,z+h]
+  for(let j=0;j<n;j++){
+   const k=(j+1)%n
+   const mat=magic?(j%2?6:3):(j===3?2:3)
+   quad(lower[j],lower[k],r[k],r[j],j%2?'#9cc8ec':'#ecfcff',mat,.93)
+   face(r[j],r[k],tip,j===2?'#97c8fb':'#edfcff',j%2?2:mat)
+  }
+ }
+ function iceMark(id){
+  if(landmarks[id])return landmarks[id]
+  return landmarks[id]=mesh('ice-mark'+id,()=>{
+   if(id===0){
+    for(let j=-1;j<=1;j++){
+     glacierSpike(j*12,j*13,-16,j*9,8,88-26*Math.abs(j),j?11:17)
+    }
+    glacierSpike(-18,7,-9,-7,8,41,10,true)
+   }else if(id===1){
+    // 薄冰漂浮于极光海，宽窄错落的破面围着冰核。
+    for(let j=0;j<4;j++){
+     const x=cs(j*1.74)*19,y=sn(j*1.74)*28,z=j*4-13
+     const a=loop(x,y,z,28,32,6,j),b=loop(x+1,y+1,z+10,24,28,6,j)
+     link(a,b,'#d4ffff',3);cap(b,white,2)
+    }
+    glacierSpike(0,0,0,8,-7,64,15,true)
+    glacierSpike(-10,12,1,-15,5,35,9)
+   }else if(id===2){
+    for(let j=0;j<6;j++){
+     const x=cs(j*TAU/6),y=sn(j*TAU/6)
+     glacierSpike(x*11,y*14,-10,17*x,y*24,j===0?91:61-j*4,10,j%2===1)
+    }
+    glacierSpike(-3,-4,-9,-6,-9,109,17,true)
+   }else if(id===3){
+    for(let j=-1;j<=1;j++){
+     const n=6,h=j===0?78:48,x=j*16,y=j*20
+     const a=loop(x,y,-92,19,22,n,.27),b=loop(x+4,y-6,h,16,19,n,.27),q=loop(x+4,y-6,h+6,14,16,n,.27)
+     link(a,b,white,4);link(b,q,'#bdf3ff',3);cap(q,white,2)
+     glacierSpike(x-9,y+11,h-8,-3,2,-32,5)
+    }
+   }else{
+    for(let j=0;j<7;j++){
+     const x=cs(j*TAU/7),y=sn(j*TAU/7)
+     glacierSpike(x*16,y*24,-27,x*11,y*10,78+27*cs(j*2),10,j%2===0)
+    }
+    glacierSpike(0,0,-9,0,0,122,14,true)
+   }
+  })
+ }
+ function polarLand(travel,strip){
+  const sea=level===1
+  for(let j=-2;j<=8;j++){
+   const offset=travel%168+j*168,idx=((j-strip)%20+20)%20
+   for(const i of sides){
+    const k=(idx+(i<0?3:0))%5,x=i*(226+sn(idx*5+i)*12)
+    const y=offset+34*i
+    if(y< -260||y>1370)continue
+    place(shelf(k,sea),x,y,-125,.88+.17*cs(idx*7),idx*.65)
+    if(y<700&&detail<2)place(shelf((idx+2)%5,sea),i*351,y+42,-125,1.23,idx)
+    if(k%2===0&&y<1250){
+     const base=sea?-97:-54
+     place(iceMark(level),i*(195+sn(idx)*8),y+47,base,.82+.13*(idx%3),i*.8+idx*.84)
+    }
+   }
+  }
+ }
+ function snowfall(){
+  // 用同一批光点绘制雪粒，经过灯轨时淡出，不在护栏上突然增亮。
+  const n=[72,56,38,27,21][detail]
+  for(let i=0;i<n;i++){
+   const w=1+i%4*.45,fall=clock*(29+i%7*5)+scroll*(i%2?173:110)
+   const y=(i*137+fall)%836-18,x=(i*281+clock*(7+i%7)+sn(clock*.88+i)*26+450)%480-15
+   const edge=Math.abs(x-225)-102-y*.13
+   const f=clamp((Math.abs(edge)-9)/22,0,1)*(edge>0?.86:.33)
+   if(f>.02)dotFX(rays,x,y,w,w*1.45,white,f)
+  }
+ }
  function desert(){
   const travel=scroll*LENGTH,strip=Math.floor(travel/168)
   place(deck,0,0)
-  for(let i=0;i<13;i++)place(panel,0,travel%span+span*(i-1))
+  for(let i=0;i<14;i++)place(panel,0,travel%span+span*(i-1))
   for(let i=0;i<5;i++)place(brace,0,travel%336+336*(i-1))
+  if(chapter){polarLand(travel,strip);return}
   for(let j=-2;j<=8;j++){
    const offset=travel%168+j*168,idx=((j-strip)%20+20)%20
    for(let i of sides){
@@ -2827,7 +3619,176 @@ function createRenderer(gl){
 
  // 九种虫群。远处保留轮廓、眼、口器和步态，近处补全次级甲片和腺体。
  const blood='#da2435',redShell='#ff4739',umber='#7d162e',joint='#36132b',fang='#ffb051',ivory='#fff3bf'
+ // 极寒虫群。雪甲和角质层用不同材质，步足、镰臂、翼梢及触须分别绑定动作。
+ const frozenMobs=[],lords=[]
+ const night='#16204b',polarDark='#1b1741',deepIce='#225caa',whiteIce='#deffff',blueIce='#68edff'
+ const iceHide=['#d553a6','#7b47ba','#6235bb','#3c6bce','#159fcd','#3838be','#4e65c4','#2856ae','#823cba']
+ const vein=['#b6fbff','#ffc059','#d7b4ff','#7ffaff','#71faff','#54ffd8','#98f8ff','#ff709d','#ff72ec']
+ // 非对称切面的水晶尖刺，可在尖端单独给定位移。
+ function icePoint(a,b,w,f=blueIce,g=whiteIce,n=5){
+  const forward=norm(minus(b,a))
+  const u=norm(cross(forward,Math.abs(forward[2])<.9?[0,0,1]:[0,1,0]))
+  const v=cross(forward,u),ring=[]
+  for(let j=0;j<n;j++){
+   const q=j*TAU/n+.19,l=cs(q)*w,h=sn(q)*w*.8
+   ring.push([a[0]+l*u[0]+h*v[0],a[1]+l*u[1]+h*v[1],a[2]+l*u[2]+h*v[2],a[3]])
+  }
+  for(let j=0;j<n;j++)face(ring[j],ring[(j+1)%n],b,j%3?f:g,j%3?11:.58,null,j%2?.96:.83)
+ }
+ function sickle(a,b,c,d,r,f=blueIce,n=6){
+  spine([a,b,c,d],[r*.85,r,r*.55,0],[deepIce,f,whiteIce,white],n,11)
+ }
+ function coldMob(k,small){
+  const portrait=bestiary&&inspect>=0&&!small
+  const cache=k*2+Number(small)+(portrait?18:0)
+  if(frozenMobs[cache])return frozenMobs[cache]
+  return frozenMobs[cache]=mesh('rime'+cache,()=>{
+   const n=portrait?16:small?6:9,d=portrait?9:small?4:6,t=portrait?7:small?2:4,m=portrait?8:5
+   const tint=iceHide[k],glow=vein[k],fly=k===5||k===8,heavy=k===3||k===6
+   const width=heavy?13:k===0?7.8:9.3
+   shadow(0,2,fly?14:heavy?18:15,k===7?21:18)
+   if(k===7){
+    for(let j=0;j<5;j++){
+     const y=7-j*7.6,w=10-j*.87,x=[0,1.3,2,0,-2][j]
+     swing=[sn(j*1.3)*3.4,0,j*.38]
+     dome(x,y,8+j*.7,w,w*.78,w*.73,j%2?tint:'#409ae6',n,t,11,-1)
+     icePoint([x,y,12],[x,y-6,19+j*.62],3.8,glow)
+     for(let i of sides){
+      const a=[x+i*w*.53,y,7],b=[x+i*(w+6),y-5,9],c=[x+i*(w+8),y+5,1]
+      spine([a,b,c],[2.8,2,0],[night,blueIce,white],d,11)
+     }
+    }
+    swing=zero
+   }else if(k===5){
+    // 鳐翼由两道骨脊撑开，尖端上下拍动。
+    for(let i of sides){
+     const a=[i*3,14,8],b=[i*14,3,12,[0,0,3]],u=[i*31,-19,17,[0,2,9]]
+     const c=[i*18,-8,13,[0,0,4]],e=[i*5,-18,8],v=[i*19,-23,10,[0,2,6]]
+     face(a,b,e,tint,11);face(e,b,c,'#254ac5',11)
+     face(e,c,v,deepIce,11);face(c,v,u,tint,11);face(b,c,u,'#34b8d4',11)
+     spine([e,c,u],[2.2,1.8,0],[tint,'#5bc4ff',glow],d)
+     if(portrait){
+      swing=[0,0,3]
+      for(let j=0;j<3;j++){
+       const x=i*(11+3*j),y=-9-3*j
+       dome(x,y,13.7+j*.2,2.3-j*.3,2.5-j*.3,.9,glow,9,4,.76)
+      }
+      swing=zero
+     }
+     spine([a,b,u],[3.2,2.6,0],[glow,blueIce,white],d,11)
+     beam(c,v,1.7,0,glow,d,.85)
+    }
+    spine([[0,0,7],[0,-17,9],[3,-34,14,[6,1,3]]],[6,3,0],[night,tint,glow],d)
+    dome(0,0,10,9,17,7,tint,n,t)
+    gem(0,-1,16,4,6,4,glow,d,.8)
+   }else if(k===8){
+    for(let j=0;j<8;j++){
+     const a=TAU*j/8,x=cs(a),y=sn(a),dir=j%2?1:-1
+     const b=[x*9,y*9,13],m=[x*17,y*15+2,6,[dir*2,1,2]]
+     const u=[x*21+dir*4,y*17+9,1,[dir*5,2,2]]
+     spine([b,m,u],[2.95,2,0],[tint,glow,whiteIce],d)
+     if(!small)dome(m[0],m[1],7,2.4,2.4,2.4,glow,5,2,.89)
+    }
+    dome(0,-3,12,16,14,14,tint,n+2,t+1,11,-.39)
+    for(let i of sides)icePoint([i*6,-1,19],[i*14,-9,29],4,glow)
+    gem(0,-4,25,5,6,8,'#ff92fd',d,.79)
+   }else{
+    for(const i of sides)for(let j=0;j<(small?2:3);j++){
+     const y=(j-1)*8,step=(j%2?-1:1)*i,reach=width+6-(j===1?0:2)
+     const hip=[i*5,y,8],knee=[i*reach,y-6,12,[i,step*2,1]],tip=[i*(reach+2),y+6,1,[0,step*4,step*2]]
+     spine([hip,knee,tip],[heavy?3.9:2.95,2.5,0],[night,tint,glow],d)
+    }
+    dome(0,-4,10,width,13,9,tint,n,t,11,-1)
+    if(k===4){
+     icePoint([0,-8,13],[0,-21,30],6,blueIce)
+     for(let i of sides){
+      swing=[-2*i,3,1.5]
+      beam([i*6,-1,11],[i*16,-7,19],3.4,4,tint,d,11)
+      sickle([i*16,-7,19],[i*21,4,17],[i*19,16,12],[i*9,26,11],4.5,glow,d)
+      swing=zero
+     }
+    }else if(k===6){
+     dome(0,-6,14,14,16,13,night,n,t+1)
+     for(let j=0;j<3;j++){
+      const y=-13+j*7
+      if(small)dome(0,y,14,14,6,11,j===1?glow:tint,n,t)
+      else scaleShell(0,y,15,14,8,12,j===1?'#83e7ff':tint,night,n,-2)
+     }
+     for(let i of sides)icePoint([i*8,-7,20],[i*14,-16,32],5,glow)
+    }else if(k===3){
+     for(let i of sides){
+      dome(16*i,5,10,7,10,9,deepIce,n,t)
+      icePoint([16*i,7,14],[i*20,19,15],6,glow)
+     }
+     gem(0,-3,19,10,12,7,'#7eeaf9',n)
+    }else if(k===1){
+     dome(0,-7,16,11,13,10,'#f36c4a',n,t+1)
+     gem(0,-7,23,7,8,6,glow,n,.87)
+     for(let i of sides)icePoint([i*6,-11,16],[i*12,-22,25],3.8,'#ffaf74')
+    }else{
+     for(let j=-1;j<=1;j++)icePoint([j*5,-8,13],[j*10,-18,19+(k===2?10:1)],3.6,glow)
+    }
+   }
+   if(portrait){
+    // 图鉴近景才需要的角质纹、鞘翅和感应器不进入战场批次。
+    if(k===4||k===2||k===0){
+     for(let j=0;j<3;j++){
+      const z=16.6+j*.41,y=-12+j*6
+      scaleShell(0,y,z,8.9,7.3,4.4,j%2?deepIce:tint,night,n,0)
+      for(let i of sides)icePoint([i*6,y,z+1],[i*(10-j),y-4,z+6],1.9,glow)
+     }
+    }
+    if(k===6){
+     for(let j=0;j<4;j++){
+      const y=-15+j*5.6
+      for(let i of sides)spine([[0,y,26.5],[i*8,y,24],[i*13,y+1.8,17]],[1.05,1.1,0],[whiteIce,tint,deepIce],m)
+     }
+    }
+    if(k===8){
+     for(let j=0;j<8;j++){
+      const x=cs(j*TAU/8),y=sn(j*TAU/8)
+      spine([[x*15,y*13-3,12],[x*11,y*10-3,22],[x*3,y*4-3,26]],[2.1,1.24,0],[night,glow,white],m)
+      dome(x*13,y*12-3,19,1.6,1.6,1.8,'#f2b3ff',8,4,.7)
+     }
+    }
+    for(const i of sides){
+     if(!fly&&k!==7){
+      for(let j=0;j<3;j++){
+       const y=(j-1)*8,step=(j%2?-1:1)*i,reach=width+6-(j===1?0:2)
+       swing=[i,step*2,1]
+       dome(i*reach,y-6,12,2.9,3,3.25,tint,9,4,11,-1.3)
+       icePoint([i*reach,y-7,13],[i*(reach+2),y-11,18],2,glow)
+       swing=zero
+      }
+     }
+     if(k===7)for(let j=0;j<5;j++){
+      const x=[0,1.3,2,0,-2][j],y=7-j*7.6
+      swing=[sn(j*1.3)*3.4,0,j*.38]
+      dome(x+i*(5.1-.42*j),y+1,14.1,1.45,1.7,1.6,glow,8,4,.82)
+      swing=zero
+     }
+    }
+   }
+   const front=k===7?14:k===8?10:11,h=k===8?14:11
+   dome(0,front,h,9,8.5,7,night,n,t,11,-1.17)
+   for(let i of sides){
+    const eye=k===1?'#f8ff72':'#ff5875'
+    dome(i*4.4,front+5,h+3,3.8,3.4,2.7,eye,portrait?13:small?5:7,t,portrait?.56:.92,-1)
+    if(!small)dome(i*4.2,front+6,h+4.7,1.6,1.8,1.7,'#ffe6ae',portrait?10:5,portrait?5:2,1)
+    if(portrait){
+     spine([[i*1,front+6,h+5],[i*5,front+3,h+7],[i*9,front,h+6],[i*12,front-4,h+9]],[1,2.25,2,0],[night,tint,tint,glow],8)
+     dome(i*4,front+7.1,h+5.68,.64,.91,1.1,night,7,4,.34,-1.3)
+     dome(i*4.75,front+7.5,h+5.8,.42,.49,.59,white,6,3,1)
+     dome(i*8.6,front+.7,h+3,1.33,1.6,1.55,glow,8,4,.8)
+     if(!fly)spine([[i*2,front+6,h-1],[i*3.6,front+10,h-2],[i*1,front+12,h]],[2.3,1.67,0],[night,tint,whiteIce],7)
+    }
+    icePoint([i*6.3,front+4,h-1],[i*3,front+13,h-2],2.8,whiteIce,white,4)
+   }
+   icePoint([0,front+1,h+6],[0,front-5,h+14],3.9,glow)
+  })
+ }
  function arthropod(k,small=false){
+  if(chapter)return coldMob(k,small)
   const cacheIndex=2*k+Number(small)
   if(enemyMeshes[cacheIndex])return enemyMeshes[cacheIndex]
   return enemyMeshes[cacheIndex]=mesh('brood'+k+Number(small),()=>{
@@ -2944,7 +3905,285 @@ function createRenderer(gl){
  function tooth(start,knee,end,width,f=ivory,n=6){
   spine([start,knee,end],[width,width*.69,0],[fang,f,f],n,11)
  }
+ // 五种原生首领。共用眼部和足部的装配规则，各自有独立骨架与动作。
+ const lordGlow=['#2fffe8','#ffdd70','#ff93d7','#ff7844','#ff82fb']
+ function coldLord(k,low){
+  const id=k*2+Number(low)
+  if(lords[id])return lords[id]
+  return lords[id]=mesh('winter-lord'+id,()=>{
+   const n=low?8:14,m=low?5:8,u=low?3:5
+   const tint=['#0eb6ca','#246998','#5365da','#3067ab','#8e4bce'][k]
+   const dark=['#113258','#092f4f','#35236c','#1d255a','#361854'][k]
+   const edge=['#95ffff','#5effe5','#c0c6ff','#6ff9ff','#ffa6ff'][k]
+   const core=lordGlow[k],scar=k===4?'#ff3d9f':'#fb314f'
+   const frost=k===4?'#fff1ff':whiteIce
+   const shell=(x,y,h,w,d,z,col=tint,lean=-3,tip=.3)=>scaleShell(x,y,h,w,d,z,col,dark,n,lean,tip)
+   // 将虹膜嵌入几片眼甲之间，形成向内收拢的眼角。
+   function faceplate(y,h,w,crest=true){
+    dome(0,y+2,h-6,w*.93,21,18,polarDark,n,u+1,11,-1.46)
+    dome(0,y-5,h+1,w,20,17,dark,n,u)
+    shell(0,y-6,h+7,w,21,17,tint,-2,.18)
+    for(let i of sides){
+     const ex=i*w*.46,ey=y+14
+     dome(ex,ey,h+5,10.4,9.4,8.9,night,n,u,11,-1.26)
+     spine([[i*2.8,y+21,h+4],[ex,y+20,h+8],[i*(w-4),y+14,h+13]],[1,5.6,0],[scar,'#ff5145','#ff8258'],m,.96)
+     dome(ex,ey+7.4,h+9.3,2.5,3.1,4.6,'#fff79c',m,3,1,-1)
+     spine([[i*1.4,y+19,h+11],[i*w*.55,y+13,h+18],[i*(w+.5),y-1,h+17],[i*(w+6),y-12,h+22]],[3,7,5,0],[tint,tint,edge,frost],m)
+     spine([[i*w*.7,y+10,h],[i*w*.94,y+19,h-7],[i*w*.82,y+28,h-11],[i*w*.48,y+32,h-5]],
+      [8,6,3.5,0],[dark,edge,frost,white],m)
+     if(!low){
+      for(let j=0;j<3;j++){
+       const x=i*(3+5*j)
+       icePoint([x,y+21,h-2-Math.abs(j-1)],[x*.93,y+25,h-10-j*2],2.6,frost,whiteIce)
+      }
+      for(let j=0;j<2;j++)dome(i*(w-2+j),y+6-7*j,h+5+j,2.6,3,2.4,core,6,2,.85)
+     }
+    }
+    gem(0,y+12,h+17,5.6,7.7,7,core,m,.8)
+    if(crest)icePoint([0,y-3,h+18],[0,y-17,h+44],9,edge,frost,6)
+   }
+   function stride(i,j,x,y,r,high=32){
+    const sign=(j%2?1:-1)*i
+    const a=[i*14,y*.54,28],b=[i*x,y,high+11,[0,sign*3,sign*2]]
+    const c=[i*(x+10),y*1.31,high*.52,[i*2,sign*7,sign*3]]
+    const d=[i*(x+7),y*1.41+6,2,[i*1.3,sign*9,sign*2]]
+    spine([a,b,c,d],[r,r*1.06,r*.48,0],[dark,tint,dark,frost],m)
+    icePoint(b,[i*(x+6),y-15,high+24,[0,sign*3,sign*2]],r*.91,edge)
+    if(!low)beam([i*(x*.85),y*.83,high+9],b,r*.93,r*1.1,tint,m)
+   }
+   function rayMask(){
+    dome(0,22,29,34,31,20,dark,n+4,u,11,-1)
+    for(let i of sides){
+     spine([[0,51,22],[i*17,46,28],[i*31,29,33],[i*37,12,33]],[4,8,9,0],[tint,tint,'#4effe7',edge],m)
+     spine([[i*14,41,21],[i*21,32,19],[i*19,21,16],[i*15,16,17]],[3,3,1.8,0],[dark,edge,frost,white],m)
+     dome(i*22,40,36,9.2,11,6.2,'#0b1c39',n,u,11,-1.3)
+     dome(i*22,44,39,5.6,7.1,4.3,'#ff7b27',m,4,.94,-1.35)
+     dome(i*22,46,42,2.7,4,2.7,'#fffca4',m,3,1,-1.45)
+     for(let j=0;j<4;j++){
+      const y=11+5*j,x=13-j
+      spine([[i*x,y,48],[i*(x+6),y-2,46],[i*(x+10),y-6,43]],[1.5,2.7,0],[edge,'#32f7c7',frost],m,.77)
+     }
+    }
+    spine([[0,-18,45],[0,18,52],[0,37,44],[0,54,25],[0,60,14]],[10,10,9,6,0],[tint,'#3ae7df',edge,whiteIce,frost],m+2)
+    for(let j=-2;j<=2;j++)icePoint([j*4,46,23],[j*4,50,17],2,whiteIce)
+   }
+   function cyclops(){
+    dome(0,34,26,31,28,26,dark,n,u,11,-1.2)
+    shell(0,36,37,33,26,11,'#928de8',1,.12)
+    dome(0,54,30,20,12,15,night,n,u,11,-1)
+    dome(0,61,34,13,9,12,'#ad2466',n,u,11,-1)
+    dome(0,66,37,8.7,5.8,9,'#ff6a6d',m,4,.97,-1)
+    dome(0,69,37,2.3,3.7,7,'#fff8c6',m,3,1,-1)
+    for(let i of sides){
+     spine([[i*9,42,44],[i*24,45,36],[i*30,51,29],[i*31,62,15]],[7,11,7,0],[tint,'#aca9fd',edge,frost],m)
+     spine([[i*10,56,18],[i*25,55,18],[i*26,64,22],[i*11,73,33]],[10,9,6,0],[dark,tint,edge,whiteIce],m)
+     for(let j=0;j<3;j++)icePoint([i*(18+j*4),46-11*j,38],[i*(30+j*4),46-11*j,51],4,'#d0c4ff')
+    }
+   }
+   function nova(){
+    dome(0,30,43,32,25,19,dark,n+4,u,11,-1.2)
+    // 口器的环形叶片包着炽热的内核。
+    for(let j=0;j<12;j++){
+     const a=TAU*j/12,x=cs(a),d=sn(a),v=j%2
+     const root=[25*x,44+d*11,46-d*17]
+     const inner=[17*x,51+d*11,46-d*11]
+     const tip=[12*x-3*d,55+d*9,50-d*8]
+     spine([root,inner,tip],[6.7,4.3,0],[tint,v?edge:'#ec72d2',frost],m)
+    }
+    dome(0,50,45,14,10,12,'#d548ac',n,u,11,-1)
+    dome(0,56,48,8,7,8,'#ff9adc',m+2,4,.9,-1)
+    gem(0,58,51,5,6,8,'#fff3b7',6,1)
+    for(let i of sides)for(let j=0;j<3;j++){
+     const x=i*(27+7*j),y=39-10*j
+     dome(x,y,47,7.8,9,8.2,dark,m,4)
+     dome(x,y+5,50,4.6,5,5,'#ff69cf',m,3,.89)
+     dome(x,y+8,52,1.8,3,2.7,'#fff4ae',m,2,.99)
+    }
+   }
+   function mantle(){
+    shadow(0,0,61,68)
+    spine([[0,18,24],[0,-8,30],[0,-38,39],[0,-58,53],[0,-74,64,[5,-1,3]]],
+     [21,32,24,13,0],[dark,dark,tint,tint,edge],n)
+    for(const i of sides){
+     for(let j=0;j<3;j++)stride(i,j,46-5*Math.abs(j-1),j*17-34,6,21+j*4)
+     for(let j=0;j<3;j++){
+      const x=19+5*j,y=-37+j*14
+      icePoint([x*i,y,41],[(40+7*j)*i,y-28,73-j*5],8,edge)
+     }
+    }
+    for(let j=0;j<4;j++){
+     const y=-42+j*15,w=20+j*4
+     shell(0,y,43-j,w,20,18,j%2?tint:'#0987b8',-6)
+     icePoint([0,y-6,52],[0,y-24,78-j*3],7.6,edge)
+    }
+    dome(0,16,36,24,19,26,dark,n,u)
+    for(const i of sides){
+     // 镰刃摆动由肩窝向刃尖递增，两侧钳臂反相收拢。
+     const attach=[i*22,8,30],joint=[i*52,-5,50,[1.5,0,3*i]]
+     spine([attach,[i*41,16,25],joint],[12,11,13],[dark,tint,dark],m)
+     swing=[-1.1,0,i*3]
+     shell(i*51,-4,48,18,20,20,tint,-3)
+     gem(i*52,1,65,7,9,6,core,m,.78)
+     icePoint([i*50,-14,59],[i*59,-34,79],7.4,edge,frost,6)
+     swing=zero
+     const a=[i*58,-2,54,[0,0,3*i]],b=[i*75,12,55,[1,2*i,5*i]]
+     const c=[i*79,38,40,[-2,4*i,6*i]],d=[i*67,57,23,[-6,4*i,7*i]],e=[i*34,67,17,[-11,4*i,8*i]]
+     spine([a,b,c,d,e],[12,14,12,7,0],[dark,tint,edge,frost,white],m+2)
+     const blade=[i*55,24,43,[-2,3*i,4*i]]
+     face(a,b,blade,edge,11);face(blade,b,c,blueIce,11)
+     face(blade,c,d,whiteIce,11);face(blade,d,e,'#c4feff',11)
+     if(!low)for(let j=0;j<3;j++){
+      icePoint([i*(72-j*4),27+j*9,44-j*7,[-2,4*i,6*i]],[i*(51-j*5),33+j*9,34-j*6,[-5,4*i,7*i]],4,frost)
+     }
+     spine([[i*13,18,58],[i*22,8,79],[i*30,-7,92,[i*2,1,3]]],[3,1.5,0],[dark,edge,white],m)
+    }
+    faceplate(27,43,26)
+   }
+   function manta(){
+    shadow(0,-9,87,59)
+    spine([[0,-9,22],[0,-46,21],[0,-79,36,[5,3,2]],[0,-109,51,[16,5,4]]],
+     [18,10,4,0],[dark,tint,edge,core],m)
+    for(let i of sides){
+     // 两对水翼和尾鳍，受力点沿翼骨分配，外缘有高对比度的电纹。
+     const a=[i*14,38,24],b=[i*43,25,37,[0,0,3]],c=[i*74,3,47,[0,0,7]]
+     const tip=[i*120,-61,58,[0,3,18]],base=[i*16,-41,22]
+     const trailing=[i*68,-37,30,[1,-3,9]],tip2=[i*91,-77,35,[1,-3,12]]
+     const hub=[i*53,-9,44,[0,0,5]]
+     face(a,b,hub,tint,11);face(b,c,hub,'#15babf',11)
+     face(c,tip,hub,edge,11);face(tip,trailing,hub,tint,11)
+     face(trailing,base,hub,dark,11);face(base,a,hub,'#098d9d',11)
+     face(trailing,tip,tip2,'#3082cb',11);face(base,trailing,tip2,tint,11)
+     spine([a,b,c,tip],[9,9,6,0],[dark,'#38dccc',edge,whiteIce],m)
+     spine([hub,trailing,tip2],[6,4,0],[dark,edge,whiteIce],m)
+     spine([a,[i*32,40,17],[i*47,67,12,[8*i,0,6]],[i*65,72,26,[10*i,0,9]]],[8,6,3,0],[dark,tint,edge,whiteIce],m)
+     swing=[0,0,5]
+     dome(i*53,-8,44,17,20,6,dark,n,u)
+     rim(i*53,-8,48,14,15,3,edge,18,4,1)
+     gem(i*53,-8,51,7,8,7,core,m,.9)
+     swing=zero
+     for(let j=0;j<4;j++){
+      const f=j/4
+      const u=[i*(69+f*39),2-f*52,48+f*8,[0,0,7+f*10]]
+      const v=[i*(63+f*45),-19-f*44,45+f*8,[0,0,6+f*10]]
+      beam(u,v,j===3?1.7:2.9,0,core,5,.92)
+     }
+     icePoint([i*18,-31,30],[i*37,-71,50,[2,0,7]],9,edge)
+    }
+    dome(0,-4,26,36,52,22,dark,n,u)
+    for(let j=0;j<3;j++)shell(0,-27+19*j,39,26+5*j,26,13,j===1?'#28bbbd':tint)
+    rayMask()
+    gem(0,-3,57,10,18,12,core,8,.85)
+    for(const i of sides)sickle([i*13,28,52],[i*23,13,55],[i*33,-19,61],[i*28,-48,70],6,edge,m)
+   }
+   function fortress(){
+    shadow(0,4,78,75)
+    dome(0,-4,29,59,53,34,dark,n+3,u+1,11,-1.3)
+    for(const i of sides){
+     for(let j=0;j<3;j++)stride(i,j,57+j*2,j*26-37,11,27)
+     swing=[0,i*3,1.5]
+     dome(i*49,26,23,23,29,24,dark,n,u,11,-1)
+     for(let j=0;j<3;j++)shell(i*48,17+13*j,28,23,17,16,j===1?'#86bdf7':tint)
+     for(let j=-1;j<=1;j++)icePoint([i*(48+11*j),46,26],[i*(44+12*j),63,14],6,frost,edge,6)
+     swing=zero
+    }
+    // 蓝晶叠壳，从背部向两侧分出三门晶炮。
+    for(let j=0;j<4;j++){
+     const y=-36+j*16,w=49-j*.9
+     shell(0,y,42,w,26,27,j%2?tint:'#7988ec',-5,.19)
+     for(let i of sides)icePoint([i*(w-11),y-6,49],[i*(w+9),y-18,76-j*3],9.6,'#89cbff')
+    }
+    for(let j=-1;j<=1;j++){
+     const x=j*28,z=j?55:64,r=j?11.5:15
+     const a=[x,-29,z],b=[x,4,z+10],e=[x,23,z+12]
+     beam(a,b,r*1.4,r*1.21,dark,8,10)
+     beam(b,e,r*1.11,r,tint,8,10)
+     beam([x,18,z+11],[x,25,z+12],r*1.18,r*1.2,edge,8,11)
+     beam([x,25,z+12],[x,26,z+12],r*.87,r*.87,polarDark,8)
+     dome(x,26,z+12,r*.57,r*.53,r*.58,core,9,u,.85,-1)
+     icePoint([x,-21,z+7],[x*1.29,-43,j?87:108],13,edge,frost,7)
+    }
+    cyclops()
+   }
+   function burrower(){
+    shadow(0,6,65,80)
+    const curve=[[-13,32,25,31],[0,11,30,34],[14,-8,36,32],[16,-27,39,29],[6,-43,44,26],[-11,-51,51,22],[-27,-50,60,17],[-32,-46,70,13]]
+    for(let j=curve.length-1;j>=0;j--){
+     const [x,y,h,w]=curve[j],q=5*cs(j*.8)
+     swing=[q,1,0]
+     dome(x,y,h,w,w*.76,18,dark,n,u,11,-1)
+     shell(x,y,h+8,w+3,w*.81,18,j%2?'#387bd1':tint)
+     for(const i of sides){
+      const foot=[x+i*(w+27),y+8,h-24,[q+3,5*i,3*i]]
+      const elbow=[x+i*(w+8),y-9,h+6,[q-1,i*3,1]]
+      spine([[x+i*w*.64,y,h],elbow,[x+i*(w+20),y-2,h-4],foot],
+       [7,7,4,0],[dark,tint,edge,frost],m)
+      icePoint(elbow,[x+i*(w+16),y-21,h+21],6,edge)
+      if(!low)dome(x+i*w*.56,y+6,h+20,3.7,5,3.2,core,7,3,.93)
+     }
+     icePoint([x,y,h+23],[x+1,y-17,h+38],7.8,core,'#ffdc64')
+    }
+    swing=zero
+    for(let i of sides){
+     spine([[i*14,34,45],[i*32,25,57],[i*40,7,70],[i*38,-6,90],[i*26,-11,97]],
+      [9,11,8,5,0],[dark,tint,edge,blueIce,whiteIce],m)
+     sickle([i*20,39,28],[i*38,51,21],[i*36,68,13],[i*11,73,18],9,frost,m)
+    }
+    faceplate(39,37,31)
+    for(let i of sides){
+     for(let j=0;j<2;j++){
+      const x=i*(22+j*5),y=46-j*11
+      dome(x,y,49+j*3,6.5,7,6,dark,m,3)
+      dome(x,y+3,52+j*3,3.6,4,3.9,'#ff9765',m,3,.95)
+     }
+     spine([[i*9,57,35],[i*13,66,23],[i*7,73,16]],[5.6,4.7,0],[tint,edge,frost],m)
+    }
+   }
+   function medusa(){
+    shadow(0,0,83,70)
+    // 九瓣冰冠包住发光的星核，触须从伞缘垂落后向上卷。
+    for(let j=0;j<10;j++){
+     const a=j*TAU/10,x=cs(a),y=sn(a),dx=-y,dy=x,phase=j%2?1:-1
+     const stem=[x*36,y*29,34],b=[x*59,y*50,20,[dx*4,dy*4,3*phase]]
+     const bend=[x*78+dx*14,y*69+dy*12,8,[6*dx,6*dy,5*phase]]
+     const tip=[x*92,y*73,17,[10*dx,10*dy,8*phase]]
+     const end=[x*85-dx*12,y*70-dy*10,y>.8?14:49,[11*dx,11*dy,7*phase]]
+     spine([stem,b,bend,tip,end],[9,7.7,5.2,3.4,0],[dark,tint,'#cb5dcf',edge,frost],m)
+     if(!low)for(let u=0;u<2;u++){
+      const v=u?b:bend
+      icePoint(v,[v[0]+dx*6,v[1]+dy*8,v[2]+12,v[3]],4,core)
+     }
+    }
+    dome(0,-4,35,57,50,33,dark,n+6,u+1,11,-1.34)
+    for(let j=0;j<9;j++){
+     const a=(j+.25)*TAU/9,x=cs(a),y=sn(a),w=y>0?.79:1
+     const ax=[x*27,y*25,46],edgeLeft=[x*58-y*16,y*52+x*14,53*w]
+     const edgeRight=[x*58+y*16,y*52-x*14,53*w]
+     const vein=[x*61,y*55,72*w,[1.8*x,1.8*y,1.5]]
+     const tip=[x*91,y*76,(y>.42?46:88)+j%2*7,[4*x,4*y,5]]
+     face(ax,edgeLeft,vein,tint,11);face(ax,edgeRight,vein,'#ae61db',11)
+     face(edgeLeft,tip,vein,'#a355dc',11);face(edgeRight,tip,vein,'#da97f5',11)
+     beam(vein,tip,2.6,0,edge,m,.91)
+     if(!low)beam(ax,vein,4.1,2.6,core,m,.78)
+    }
+    dome(0,-6,47,47,41,33,'#7520ae',n+6,u+2)
+    for(let j=0;j<8;j++){
+     const x=cs(j*TAU/8),y=sn(j*TAU/8)
+     sickle([x*43,y*38-6,51],[x*35,y*32-6,68],[x*27,y*23-6,78],[x*14,y*11-6,97],6.8,edge,m)
+    }
+    gem(0,-6,90,17,14,27,'#ff64d7',8,.79)
+    gem(0,-1,94,10,12,20,'#fff4ba',7,.93)
+    rim(0,-6,90,34,31,2,core,30,5,.96)
+    nova()
+   }
+   if(k===0)mantle()
+   if(k===1)manta()
+   if(k===2)fortress()
+   if(k===3)burrower()
+   if(k===4)medusa()
+  })
+ }
  function monarch(k,compact=false){
+  if(chapter)return coldLord(k,compact)
   const cacheIndex=2*k+Number(compact)
   if(chiefMeshes[cacheIndex])return chiefMeshes[cacheIndex]
   return chiefMeshes[cacheIndex]=mesh('alpha'+k+Number(compact),()=>{
@@ -3636,11 +4875,30 @@ function createRenderer(gl){
   })
  }
  function caseModel(k){
-  const cacheIndex=k
+  const cacheIndex=chapter*7+k
   if(podMeshes[cacheIndex])return podMeshes[cacheIndex]
-  return podMeshes[cacheIndex]=mesh('case'+k,()=>{
+  return podMeshes[cacheIndex]=mesh('case'+cacheIndex,()=>{
    const hue=guns[k].color
    shadow(0,0,55,54)
+   if(chapter){
+    casing(0,0,1,105,100,9,navy,20)
+    casing(0,0,10,103,94,6,'#7598bc',17)
+    block(0,0,16,98,89,3.8,black,16)
+    rim(0,0,20.3,41,40,2.5,hue,24,4,1)
+    rim(0,0,20.6,36,35,1.6,steel,18,6,.86)
+    for(let i of sides){
+     for(let j of sides){
+      const x=43*i,y=31*j
+      casing(x,y,14,17,26,14,'#c4efff',5)
+      block(x,y,28,12,20,1,navy,2)
+      icePoint([x,y,29],[x+i*3,y+j*8,40],5.3,hue,whiteIce)
+      block(x,y-j*7,29.4,9,2.7,1,hue,0,.94)
+     }
+     casing(0,44*i,13,37,7,7,'#334973')
+     block(0,44*i,20.3,21,3,1,hue,0,.98)
+    }
+    return
+   }
    casing(0,0,.6,107,103,9,black,15)
    casing(0,-1,9,105,95,6,steel,14)
    block(0,-1,15,98,90,3,navy,12)
@@ -3658,7 +4916,163 @@ function createRenderer(gl){
    }
   })
  }
+ // 冰原装备在发射舱、图鉴和转台中共用模型。旋转预览时镜头可见护木、供能管与机械锁。
+ const iceModels=[]
+ function frostArm(k){
+  if(iceModels[k])return iceModels[k]
+  return iceModels[k]=mesh('frost-arm'+k,()=>{
+   const f=iceArms[k].color,coat=['','#0e9e85','#186cc9','#7a4acc','#ff751d','#c82158','#efb329'][k]
+   const steelBlue='#294a72',mirror='#d6ecfa',iron='#0c1c35',matte='#192945'
+   const tube=(x,to,y,h,r,col,m=10)=>beam([x,y,h],[to,y,h],r,r,col,10,m)
+   function axisRing(x,y,h,r,width,col,mat=10){
+    const a=[],b=[]
+    for(let j=0;j<16;j++){
+     const t=TAU*j/16
+     a.push([x-width*.5,y+r*cs(t),h+r*sn(t)])
+     b.push([x+width*.5,y+r*cs(t),h+r*sn(t)])
+    }
+    link(a,b,col,mat)
+    const left=a.map(q=>[q[0],y+(q[1]-y)*.79,h+(q[2]-h)*.79]),right=left.map(q=>[q[0]+width,q[1],q[2]])
+    link(left,right,iron);link(a,left,col,mat);link(b,right,col,mat)
+   }
+   function battery(x,y,h,s){
+    beam([x,y,h],[x,y,h+3],s,s,matte,10,10)
+    rim(x,y,h+3.5,s*.9,s*.9,s*.12,mirror,14,4,10)
+    gem(x,y,h+5,s*.64,s*.64,s*.47,f,8,.84)
+    dome(x,y,h+5+s*.38,s*.27,s*.27,1.8,white,6,3,1)
+   }
+   function grip(x,y=0,h=-3){
+    beam([x,y,h],[x-6,y,h-16],5,5,iron,6,10)
+    casing(x-5,y,h-17,13,10,4,steelBlue,2)
+    for(let j=0;j<3;j++)casing(x-1.8*j-1,y,h-5-3*j,11,9.3,1.6,j===1?coat:steel,1)
+    spine([[x+3,y,h-12],[x+10,y,h-12],[x+14,y,h-4],[x+15,y,h]],[1.5,1.5,1.5,1.5],steel,5,10)
+   }
+   function stock(x,h,r){
+    casing(x,0,h-r,18,2*r,r*2,iron,3)
+    casing(x-9,0,h-r-2,6,2*r+3,r*2+4,steelBlue,2)
+    for(let i of sides){
+     shellPlate([[x-8,3*i],[x+9,3*i],[x+16,i*1.25*r],[x-6,i*1.15*r]],h+2,5,coat)
+     block(x-4,i*(r-1),h+7.3,6,2,1,f,0,.95)
+    }
+   }
+   if(k===1){
+    // 双轨弩。两根弦分别穿过弩臂和扳机前的滑块。
+    stock(-27,0,7);grip(-11)
+    casing(-5,0,-5,38,23,12,matte,5)
+    for(let i of sides){
+     const a=i*8
+     tube(-23,30,a,2,4.5,iron)
+     tube(-17,34,a,5.5,2.7,mirror)
+     tube(-17,33,a,8,1.3,f,.86)
+     shellPlate([[7,a],[25,a],[14,i*25],[1,i*34],[-9,i*35],[1,i*24]],-1,7,coat)
+     shellPlate([[12,a],[22,a],[12,i*22],[1,i*29]],6.6,2.2,mirror)
+     spine([[-17,0,5],[-10,i*17,5],[-9,i*35,4]],[.87,1,1.5],f,5,.96)
+     axisRing(24,a,3,5.8,4,coat)
+     icePoint([29,a,5],[45,a,6],5.1,f,white,6)
+     battery(7,i*20,7,4)
+    }
+    casing(-9,0,7,23,9,5,coat,2)
+    battery(-7,0,11,6.5)
+   }else if(k===2){
+    stock(-35,-1,8);grip(-17)
+    casing(-13,0,-7,35,21,16,matte,4)
+    tube(-9,42,0,0,7.9,steelBlue)
+    for(let j=0;j<5;j++)axisRing(3+j*4.9,0,0,9.7-j*.57,2.4,j%2?f:mirror,j%2?.96:10)
+    for(let i of sides){
+     const y=10*i
+     shellPlate([[-31,i],[-26,y],[-1,y*1.4],[12,y],[5,i*4]],1,8,coat)
+     shellPlate([[-18,y*.65],[-11,y*1.24],[0,y*1.3],[5,y*.9]],9.4,2,mirror)
+     casing(20,y,-3,35,5.8,7,navy,2)
+     block(21,y,4.2,28,2.2,1,f,0,.96)
+     icePoint([31,y,1],[49,y*.72,2],5.2,mirror,blueIce,6)
+    }
+    tube(17,43,0,3,4.9,iron)
+    icePoint([32,0,5],[55,0,5],6.2,f,whiteIce,6)
+    casing(-9,0,8,16,6,6,black,1)
+    tube(-21,3,0,15,5,matte);axisRing(-19,0,15,5.7,4,mirror)
+    tube(2,6,0,15,6.3,coat);tube(6,6.88,0,15,4,f,.92)
+    block(-10,0,20.1,10,2.3,.7,f,0,.98)
+   }else if(k===3){
+    // 三叶回旋刃：护圈下方留空，紫色发光刃随整件武器旋转。
+    for(let j=0;j<3;j++){
+     const angle=j*TAU/3-.22
+     const pt=(x,y)=>[x*cs(angle)-y*sn(angle),x*sn(angle)+y*cs(angle)]
+     const ridge=(a,h,t,col)=>shellPlate(a.map(([x,y])=>pt(x,y)),h,t,col,10,.9)
+     ridge([[3,-13],[19,-18],[37,-10],[46,11],[23,4],[7,10]],-4.8,8,iron)
+     ridge([[6,-12],[20,-15],[36,-8],[42,7],[20,2],[11,5]],2,5,coat)
+     ridge([[17,-14],[36,-9],[46,11],[29,0],[24,-7]],6.6,1.8,mirror)
+     ridge([[8,-7],[26,-10],[35,-5],[19,-3],[10,1]],7.1,1.9,f)
+     const a=pt(22,4),b=pt(37,10)
+     icePoint([a[0],a[1],1],[b[0],b[1],3],3,f)
+    }
+    beam([0,0,-10],[0,0,8],15,16,matte,18,10)
+    rim(0,0,8.6,16,16,1.4,f,24,5,.96)
+    battery(0,0,8.4,12.5)
+    beam([0,0,-14],[0,0,-9],9,12,steelBlue,12,10)
+   }else if(k===4){
+    stock(-31,1,12.5);grip(-16,0,-9)
+    tube(-20,36,0,1,14,matte)
+    tube(7,35,0,1,15.4,iron)
+    for(let j=0;j<4;j++)axisRing(12+5.5*j,0,1,16.4,2.3,j===2?mirror:f,j===2?10:.9)
+    for(let i of sides){
+     const a=i*14
+     casing(-7,a,-6,41,11,14,steelBlue,2)
+     shellPlate([[-29,2*i],[-23,18*i],[0,21*i],[14,14*i],[5,4*i]],7,8,coat)
+     for(let j=0;j<4;j++)block(-18+j*5,a,15.3,2.6,6,.9,matte)
+     shellPlate([[-30,7*i],[-34,24*i],[-16,18*i],[-10,10*i]],2,6,mirror)
+     tube(-9,28,i*18,0,3.2,mirror)
+    }
+    axisRing(35,0,1,20,9,coat)
+    tube(38,41,0,1,15,black);tube(41,42,0,1,11,f,.89)
+    rim(-4,0,15.4,13.6,13.6,2.2,f,24,4,.85)
+    battery(-4,0,15.5,10)
+   }else if(k===5){
+    grip(-21);stock(-30,0,9)
+    tube(-24,8,0,1,12,iron)
+    for(let j=0;j<3;j++){
+     const x=-8+j*14
+     axisRing(x,0,1,17-j*.9,4.5,coat)
+     axisRing(x+3,0,1,16.6-j*.9,1.2,f,.96)
+    }
+    for(let i of sides){
+     shellPlate([[-39,i*5],[-30,i*21],[4,i*18],[24,i*13],[-8,i*7]],-4,9,matte)
+     shellPlate([[-35,i*9],[-34,i*22],[-9,i*17],[6,i*11]],5,5,coat)
+     shellPlate([[-31,i*15],[-23,i*17],[-5,i*13],[-23,i*13]],10,1.2,f)
+     spine([[-14,i*14,4],[14,i*16,4],[32,i*13,4],[50,i*4,4]],[4,5,3,0],[coat,coat,mirror,f],7,10)
+     tube(7,29,i*12,5.7,2.2,f,.96)
+     icePoint([-18,i*17,5],[-38,i*27,9],4.4,coat,f)
+    }
+    tube(-2,36,0,3,5.4,f,.94)
+    icePoint([29,0,3],[53,0,3],6,white,f,7)
+    battery(-17,0,12,7.8)
+   }else{
+    grip(-20,0,-4)
+    tube(-29,35,0,0,10,navy)
+    tube(-33,-17,0,0,14,coat)
+    for(let j=0;j<3;j++){
+     const x=8+13*j,r=14+j*3
+     axisRing(x,0,0,r,4,brass)
+     axisRing(x+2.3,0,0,r-.5,1.6,f,.96)
+    }
+    for(let i of sides){
+     for(let j=0;j<3;j++){
+      const y=i*(10+j*7),x=-6+j*8
+      shellPlate([[x+8,y-i*6],[x+17,y+i*2],[x-23,y+i*9],[x-41,y+i*5],[x-18,y-i*2]],-3-j,7,coat)
+      shellPlate([[x+7,y-i*4],[x+11,y+i*1],[x-23,y+i*7],[x-35,y+i*5],[x-12,y-i*2]],4-j,3,mirror)
+      block(x-9,y+i*2,7.3-j,9,2,1,f,0,.9)
+     }
+     icePoint([24,i*14,0],[45,i*12,2],4.4,coat,hot)
+     tube(-26,23,i*10,3,2.7,brass)
+    }
+    battery(-7,0,11,14)
+    gem(-7,0,20,6,6,8,white,7,.95)
+    tube(0,37,0,0,6.5,hot,.96)
+    icePoint([33,0,0],[54,0,0],7,f,white,6)
+   }
+  })
+ }
  function firearm(k){
+  if(chapter)return frostArm(k)
   const cacheIndex=k
   if(weaponMeshes[cacheIndex])return weaponMeshes[cacheIndex]
   return weaponMeshes[cacheIndex]=mesh('firearm'+k,()=>{
@@ -3744,12 +5158,60 @@ function createRenderer(gl){
   place(arch(id),l*66,z*LENGTH,0,1,0,0,gateLift(z))
  }
  // 背景门与投射物共用深度缓冲，弹体发光和尾迹成批绘制。
- const boltColors=[gold,...guns.slice(1).map(g=>g.color),'#ff4546','#b0ff39','#dc76ff']
+ function polarBolt(id,f){
+  // 弹芯、弹翼和光尾均为可实例化的低面数几何体。
+  if(id===1){
+   for(let i of sides){
+    const x=i*3.3
+    face([x,-15,0],[x-2.8,2,1],[x+2.8,2,1],f,1)
+    quad([x,-9,1.8],[x+1.6,-1,1.8],[x,11,1.8],[x-1.6,-1,1.8],white,1)
+   }
+  }else if(id===2){
+   icePoint([0,6,0],[0,-22,1],5.9,f,white,5)
+   for(let i of sides)face([i*1,-9,3],[i*5,12,1],[i*2,7,2],white,.96)
+  }else if(id===3){
+   for(let j=0;j<3;j++){
+    const t=j*TAU/3,x=cs(t)*11,y=sn(t)*11
+    quad([0,0,1],[x*.74+y*.5,y*.74-x*.5,1],[x,y,1],[x*.54,y*.54,1],f,.99)
+   }
+   gem(0,0,1.1,4.3,4.3,3,white,5,.99)
+  }else if(id===4){
+   dome(0,-2,1,7,8,7,f,7,2,.94,-.8)
+   for(let i=-1;i<=1;i++)icePoint([i*4,1,4],[i*6,i?13:20,0],3.3,hot,f,4)
+  }else if(id===5){
+   for(const i of sides)quad([0,-19,2],[i*7,9,0],[i*3,4,.7],[0,15,2],f,1)
+   icePoint([0,8,2],[0,-17,3],3,white,hot,4)
+  }else if(id===6){
+   rim(0,0,.8,9,12,2.4,f,12,5,1)
+   quad([0,-19,2],[4,1,3],[0,16,2],[-4,1,3],hot,1)
+   for(let i of sides)face([0,-4,2],[i*14,4,1],[0,3,1],f,1)
+  }else if(id===7){
+   icePoint([0,8,0],[0,-18,4],5.9,f,'#ffe4f1',6)
+   for(let i of sides)icePoint([i*5,10,0],[i*4,-4,1],2.6,'#ff395c',white)
+  }else if(id===8||id===9){
+   gem(0,0,0,7,10,6,f,6,.92)
+   rim(0,0,1,11,12,2.4,f,12,id===9?4:0,1)
+   if(id===9)for(let j=0;j<4;j++){
+    const t=j*PI*.5
+    icePoint([0,0,1],[13*cs(t),13*sn(t),2],3,white,f)
+   }
+  }
+ }
+ const boltColors=[gold,...duneGuns.slice(1).map(g=>g.color),'#ff4546','#b0ff39','#dc76ff',
+   gold,...iceArms.slice(1).map(g=>g.color),'#ff6983','#ff923b','#ff6de9']
  function bolt(id){
-  const cacheIndex=id
+  const cacheIndex=chapter*10+id
   if(roundMeshes[cacheIndex])return roundMeshes[cacheIndex]
-  return roundMeshes[cacheIndex]=mesh('round'+id,()=>{
-   const col=boltColors[id]
+  return roundMeshes[cacheIndex]=mesh('round'+cacheIndex,()=>{
+   const col=boltColors[cacheIndex]
+   if(chapter){
+    if(id)return polarBolt(id,col)
+    for(let i of sides){
+     quad([0,-13,1],[i*5,1,1],[0,12,1],[i*2,1,1],hot,1)
+     face([i*2.5,-2,1.4],[i*2,5,1.3],[i*6,10,1.4],blueIce,1)
+    }
+    return
+   }
    if(id===1){
     for(let i of sides){
      const x=i*2.85
@@ -3790,27 +5252,38 @@ function createRenderer(gl){
    const id=b.kind?6+b.kind:b.gun
    const dx=!b.kind&&b.total===1?14*clamp((b.z-.57)*4,0,1):0
    const x=b.l*66+b.off+dx,charged=b.charged||b.kind
-   place(bolt(id),x,b.z*LENGTH,11,b.charged?1.21:1,b.kind?PI:0)
+   place(bolt(id),x,b.z*LENGTH,11,b.charged?1.21:1,chapter&&(id===3||id===9)?clock*12:b.kind?PI:0)
    if(!charged&&detail>1)continue
    if(!b.kind){
     let covered=false
     for(const e of units)if((e.l===b.l||e.trap)&&((e.gate&&b.z<=e.z&&b.z>e.z-.068)||(e.weapon&&Math.abs(b.z-e.z)<.055))){covered=true;break}
     if(covered)continue
    }
-   const f=boltColors[id],s=S(b.z),u=225+x*s,v=projectY(b.z,0,11)
+   const f=boltColors[chapter*10+id],s=S(b.z),u=225+x*s,v=projectY(b.z,0,11)
    dotFX(rays,u,v,(charged?17:12)*s,(charged?22:16)*s,f,charged?.66:.44)
    if(charged||!detail)dotFX(rays,u,v+(b.kind?-12:12)*s,(charged?4.9:3.2)*s,(charged?25:17)*s,f,charged?.73:.44)
   }
  }
  function chief(k,x,y,z,s,rot,hit,move,small=false){
   place(monarch(k,small),x,y,z,s,rot,hit,move)
-  const dye=['#ff8031','#9dff56','#ff6515','#ff4122','#f16cff'][k]
+  const dye=chapter?lordGlow[k]:['#ff8031','#9dff56','#ff6515','#ff4122','#f16cff'][k]
   const pulse=.57+.2*sn(clock*5)
   const lightAt=(a,b,h,w,strength)=>{
    const u=(a*cs(rot)-b*sn(rot))*s,v=(b*cs(rot)+a*sn(rot))*s
    gleam(x+u,y+v*(mode==='home'?.644:1),z+h*s,w*s,dye,strength)
   }
-  if(k===2){
+  if(chapter){
+   if(k===2){
+    for(let j=-1;j<=1;j++)lightAt(j*28,26,(j?55:64)+12,21,pulse)
+   }else if(k===4){
+    lightAt(0,-6,95,41,pulse*.55);lightAt(0,-6,100,17,.32)
+   }else if(k===1){
+    for(let i of sides)lightAt(i*53,-8,51,18,pulse)
+   }else if(k===0){
+    for(let i of sides)lightAt(i*52,1,66,18,pulse*.71)
+   }else lightAt(0,0,72,24,pulse)
+   lightAt(0,42,52,15,pulse*.65)
+  }else if(k===2){
    lightAt(10,37,54,29,pulse);lightAt(10,37,54,13,1.1)
   }else{
    for(let i of sides){
@@ -3846,8 +5319,9 @@ function createRenderer(gl){
    for(let j=0;j<6;j++){
     const a=clock*14+j*2.27
     const x=formationX[j]*(1+t)+sn(a)*1.5
-    const size=(e.k===5?.65:e.k===7||e.k===3?.79:.85)
-    place(mob,66+x,y+ranks[j]*(1+t)+3*cs(a),e.k===5?9+sn(a)*3:t*24,size*(1-t),-.004*x+.067*sn(a)+t*(j-2),hit,sn(a))
+    const size=chapter?(e.k===5?.66:e.k===7||e.k===8?.73:e.k===6||e.k===3?.79:.84):(e.k===5?.65:e.k===7||e.k===3?.79:.85)
+    const lift=chapter?e.k===5||e.k===8?8+sn(a*.58)*4:e.k===0?Math.max(0,5*sn(a)):e.k===4?Math.max(0,4*cs(a)):0:e.k===5?9+sn(a)*3:0
+    place(mob,66+x,y+ranks[j]*(1+t)+3*cs(a),lift+t*24,size*(1-t),-.004*x+.067*sn(a)+t*(j-2),hit,sn(a))
    }
   }
  }
@@ -3870,9 +5344,21 @@ function createRenderer(gl){
  }
  const zoomSize=[4.35,3.67,2.93,3.02,2.9,2.22]
  const turnY=[407,406,378,367,373,403]
+ function archiveStudio(){
+  const i=inspect,lord=i>=9,k=lord?i-9:archiveOrder[i]
+  const model=lord?monarch(k):arthropod(k)
+  const size=lord?(chapter?[1.77,1.36,1.86,1.75,1.59][k]:[1.85,1.57,1.91,1.91,1.47][k]):k===5?5.08:k===7?5.4:6.3
+  const y=lord?363:367,halo=archiveColor(i)
+  dotFX(rays,225,309,246,205,halo,.14);wash(rays,0,0)
+  place(turntable(),225,397)
+  flush(1);gl.clear(gl.DEPTH_BUFFER_BIT)
+  place(model,225,y,5,size,orbit,0,sn(viewTime*3)*.46)
+  wash(shades,0,0);flush(1)
+ }
  function studio(){
+  if(bestiary){archiveStudio();return}
   const n=inspect,model=armory?firearm(n+1):crew(n)
-  const size=armory?(n===0?3.65:3.2):zoomSize[n]
+  const size=armory?(chapter?[3.55,3.13,3.72,3.31,3.14,3.04][n]:n===0?3.65:3.2):zoomSize[n]
   const base=armory?315:turnY[n]
   const f=armory?guns[n+1].color:forms[n].color
   dotFX(rays,225,304,245,202,f,.17)
@@ -3887,6 +5373,15 @@ function createRenderer(gl){
   wash(shades,0,0);flush(1);wash(rays,0,0)
  }
  function gallery(){
+  if(bestiary){
+   for(let j=0;j<14;j++){
+    const lord=j>=9,k=lord?j-9:archiveOrder[j]
+    const model=lord?monarch(k,true):arthropod(k,true)
+    const q=model.thumb,scale=q[2]
+    place(model,archiveX(j)-q[0]*scale,archiveY(j)+39-q[1]*scale,0,scale,-.19,0,.24)
+   }
+   return
+  }
   for(let j=0;j<6;j++){
    if(armory)place(firearm(j+1),76,164+86*j,0,.86,-.31)
    else place(crew(j),77,161+91*j+[24,28,17,17,15,30][j],0,[1.05,.92,.76,.82,.73,.56][j],-.53,0,.15)
@@ -3894,7 +5389,7 @@ function createRenderer(gl){
  }
  function preview(){
   const flying=level===1||level===4
-  chief(level,225,level===2||level===3?342:350,3+sn(clock*2.1)*3,flying?1.41:level===2?1.48:level===0?1.48:1.57,-.2+.06*sn(clock*1.4),0,sn(clock*4))
+  chief(level,225,chapter?[349,339,352,366,354][level]:level===2||level===3?342:350,3+sn(clock*2.1)*3,chapter?[1.48,1.34,1.42,1.41,1.29][level]:flying?1.41:level===2?1.48:level===0?1.48:1.57,-.2+.06*sn(clock*1.4),0,sn(clock*4))
   wash(shades,0,0);flush(1);gl.clear(gl.DEPTH_BUFFER_BIT)
   for(const i of sides){
    place(crew(level>=3?5:1),225+145*i,410,0,level>=3?1.04:1.64,-i*.52,0,sn(clock*5))
@@ -3908,25 +5403,38 @@ function createRenderer(gl){
   }
  }
  // 先呈现首帧，再按关卡和出场顺序准备网格。战斗时每次最多预备一件，避开慢帧。
- let activeLevel=-1,prepared=0,warmFrame=0
+ let activeLevel=-1,prepared=0,warmFrame=0,idleJob=0
  const prepare=[]
  function warm(){
-  if(activeLevel!==level){
-   activeLevel=level;prepared=0;warmFrame=0
+  if(activeLevel!==stageID()){
+   activeLevel=stageID();prepared=0;warmFrame=0
    prepare.length=0
    const first=mission.drops[0]
    prepare.push(()=>arch(0),()=>crew(0),()=>bolt(0),()=>caseModel(first),()=>firearm(first),
+    ()=>gateMark('+8'),()=>gateMark('x2'),()=>armLabel(first),
     ()=>arthropod(4+level,true),()=>bolt(first),()=>gunIcon(first),
     ()=>primePanel(1,116,100),()=>primePanel(3,450,102),
     ()=>primePanel(0,104,48),()=>primePanel(2,104,42),()=>crew(1),()=>arthropod(4+level),()=>crew(0,true),
     ()=>crew(1,true),()=>arch(1),()=>arch(2))
    for(let j=2;j<=5;j++)prepare.push(()=>crew(j),()=>crew(j,true))
-   for(let k of new Set(mission.drops))prepare.push(()=>bolt(k),()=>firearm(k),()=>caseModel(k),()=>gunIcon(k))
+   for(let k of new Set(mission.drops))prepare.push(()=>bolt(k),()=>firearm(k),()=>caseModel(k),()=>gunIcon(k),()=>armLabel(k))
    for(let j of new Set([0,1,...mission.roster,2,3,4]))prepare.push(()=>arthropod(j,true),()=>arthropod(j))
    for(let j=7;j<=9;j++)prepare.push(()=>bolt(j))
    prepare.push(()=>monarch(level),()=>monarch(level,true))
   }
-  if(prepared<prepare.length&&++warmFrame>1&&(mode==='home'||warmFrame%4===0))prepare[prepared++]()
+  // 首页第一帧之后，把剩余预算用于下一次开局。只在静止首页使用空闲回调。
+  if(prepared>=prepare.length)return
+  if(mode==='home'){
+   if(++warmFrame>1)prepare[prepared++]()
+   if(!idleJob&&window.requestIdleCallback&&prepared<prepare.length){
+    idleJob=window.requestIdleCallback(budget=>{
+     idleJob=0
+     if(scene3D?.warm!==warm||activeLevel!==stageID()||mode!=='home'||catalog)return
+     const until=performance.now()+5
+     while(prepared<prepare.length&&budget.timeRemaining()>3&&performance.now()<until)prepare[prepared++]()
+    })
+   }
+  }else if(++warmFrame%4===0)prepare[prepared++]()
  }
  function draw(dx,dy){
   gl.viewport(0,0,world.width,world.height)
@@ -3934,18 +5442,19 @@ function createRenderer(gl){
   gl.useProgram(program)
   gl.uniform2f(uShake,dx,dy)
   gl.uniform2f(uTime,catalog?0:p&&mode!=='home'?Math.max(0,p.muzzle/.045):.5+.5*sn(clock*9),sn(clock*2.4))
-  gl.uniform3fv(uSand,palette[level])
+  gl.uniform3fv(uSand,palette[stageID()])
   gl.uniform3fv(uArm,color(catalog||mode==='home'||!p||!p.gun?cyan:guns[p.gun].color))
   if(catalog){
    if(inspect>=0){studio();return}
    gallery();wash(shades,0,0);flush(1);return
   }
   groundPass(dx,dy);desert();flush()
-  if(detail<2){
+  if(chapter)snowfall()
+  else if(detail<2){
    for(let i=0;i<50;i+=detail+1){
     const y=(i*113+scroll*252)%824-12
     const x=(i*197+sn(i+clock*1.3)*15+450)%450
-    if(Math.abs(x-225)>101+.124*y){
+    if(Math.abs(x-225)>123+.139*y){
      dotFX(rays,x,y,8,8,'#ffd576',.33)
      dotFX(rays,x,y,2,2,'#fff4a1',1)
     }
@@ -3959,7 +5468,7 @@ function createRenderer(gl){
    for(const e of defeated){
     const t=1-e.fade/BREAK_TIME,w=48*S(e.z)
     swarmModels(e,t)
-    const x=X(e.l,e.z),y=Math.max(18,H(e.z))+t*26,f=e.weapon?guns[e.weapon].color:'#ff9b67'
+    const x=X(e.l,e.z),y=Math.max(18,H(e.z))+t*26,f=e.weapon?guns[e.weapon].color:chapter?'#b4fcff':'#ff9b67'
     dotFX(rays,x,y,w,w,f,.54*(1-t))
     dotFX(rays,x,y,(35+45*t)*S(e.z),(25+34*t)*S(e.z),f,1-t,-1)
    }
@@ -3985,7 +5494,7 @@ function frame(ms){
  prevRAF=ms
  const stationary=catalog?inspect<0:mode!=='play'&&mode!=='home'
  if(stationary){
-  const key=mode+':'+catalog+':'+armory+':'+mute+':'+meter+':'+cv.width+':'+cv.height
+  const key=mode+':'+catalog+':'+bookTab()+':'+mute+':'+meter+':'+cv.width+':'+cv.height
   if(frozen===key){last=ms;return}
   frozen=key
  }else frozen=''
@@ -3999,7 +5508,8 @@ function frame(ms){
   // 长短回调交错时保留节拍；只在错过整个下一帧后重新对齐。
   if(ms+Math.min(7.75,.5*vsync)<nextPaint||ms-last<target*.4)return
   nextPaint+=target
-  if(nextPaint<ms-target*.5)nextPaint=ms+target*.65
+  // 在高刷屏上保留不到一帧的余量，迟到整帧时才重设时钟。
+  if(nextPaint<=ms)nextPaint=ms+target*.8
  }
  const begin=performance.now(),frameMs=Math.max(0,ms-last)
  const dt=Math.min(.1,frameMs/1000)
