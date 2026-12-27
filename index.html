@@ -752,6 +752,8 @@ function spawn(l,v,z=ENTRY){
   add(units,{l:1,z,k:v[0],breach:breachCost(v[0]),hp:v[1],max:v[1],life:1,cd:v[0]===5?1.4:0,hit:0},28)
  }else add(units,{l,z,gate:true,k:v,life:1},28)
 }
+// 两章共用首领出招节奏。只改变时间与速度，生命、伤害、每轮弹数由原招式决定。
+const bossTempo={notice:1.56,firstLock:1.76,recovery:.60,aim:.75,minAim:.52,speed:1.4}
 function waves(dt){
  if(row<rows.length){
   // 清空两路后提前补排。上一扇门离开入口再生成，避免补给与陷阱叠在一起。
@@ -777,9 +779,9 @@ function waves(dt){
  }else if(!boss&&!units.length){
   // 小队漏掉倍增门时，适当压低首领耐久，仍保留完整的攻击循环。
   const health=Math.round(mission.hp*clamp(.50+p.peak/1200,.55,1))
-  warning=2;boss={k:9,hp:health,max:health,z:ENTRY,l:1,x:1,cd:2.2,stage:0,life:1,hit:0,cycle:0,buried:false,target:1,rage:false}
+  warning=bossTempo.notice;boss={k:9,hp:health,max:health,z:ENTRY,l:1,x:1,cd:bossTempo.firstLock,stage:0,life:1,hit:0,cycle:0,buried:false,target:1,rage:false}
   units.push(boss);recycle(shots);syncMusic()
-  for(let i=0;i<3;i++)tone(180,440,.5,.09,'sawtooth',i*.56)
+  for(let i=0;i<3;i++)tone(180,440,.39,.09,'sawtooth',i*.43)
  }
 }
 function salvo(e,kind,count,harm,speed,gap=.058){
@@ -791,6 +793,10 @@ function moveChief(e,x,z){
 }
 function ease(t){return t*t*(3-2*t)}
 function phase(e,stage,seconds){
+ // 蓄力开始就定下危险车道。第四阶段要覆盖最后一枚弹的完整飞行时间，不能二次缩短。
+ if(stage===0)seconds*=bossTempo.recovery
+ else if(stage===1)seconds=Math.max(bossTempo.minAim,seconds*bossTempo.aim)
+ else if(stage===2||stage===3)seconds/=bossTempo.speed
  e.stage=stage;e.cd=e.duration=seconds;e.fromX=e.x;e.fromZ=e.z
 }
 function lockOn(e,follow){
@@ -804,7 +810,7 @@ function lockOn(e,follow){
   follow?'折返冲撞':'重甲冲撞',follow?'追踪俯冲':'电弧风暴'][level]
  const windup=[1.18,1.04,1.02,.96,.92][level]-(e.rage?.14:0)-(follow?.08:0)
  phase(e,1,windup)
- tone(follow?270:145,480,windup*.6,.085,'triangle')
+ tone(follow?270:145,480,e.duration*.6,.085,'triangle')
 }
 function retreat(e){
  // 蝎王侧跳，虫母展翅横移，沙蠕从对侧钻出，雷兽和女皇交替撤回。
@@ -838,7 +844,7 @@ function titan(e,d){
   if(e.cd)return
   e.buried=false
   if(e.volley){
-   const queen=level===4,n=(queen?5:4)+(e.rage?1:0),speed=queen?.86:.7
+   const queen=level===4,n=(queen?5:4)+(e.rage?1:0),speed=(queen?.86:.7)*bossTempo.speed
    salvo(e,queen?3:2,n,queen?9:10,speed,.074)
    phase(e,4,(P-e.z+(n-1)*.074)/speed+.05)
    tone(680,120,.29,.09,'triangle')
@@ -907,7 +913,7 @@ function coldLock(e,index){
  e.buried=level===3
  let delay=[1.14,1.09,1.08,1.04,.99][level]-(e.rage?.12:0)-.07*index
  phase(e,1,delay)
- tone(index?310:155,730,delay*.66,.066,'triangle')
+ tone(index?310:155,730,e.duration*.66,.066,'triangle')
 }
 function coldRecover(e){
  const combo=level===4&&e.rage?3:level===0&&!e.rage||level===1&&e.cycle%2===1&&!e.rage?1:2
@@ -935,7 +941,7 @@ function polarTitan(e,d){
   if(e.volley){
    const shell=level===2
    const n=(shell?3:level===1?4:5)+(e.rage?1:0)
-   const speed=shell?.67:level===1?.74:.91,gap=shell?.104:.075
+   const speed=(shell?.67:level===1?.74:.91)*bossTempo.speed,gap=shell?.104:.075
    salvo(e,shell?2:level===1?1:3,n,shell?13:level===1?9:10,speed,gap)
    phase(e,4,(P-e.z+(n-1)*gap)/speed+.065)
    tone(1050,215,.32,.095,'triangle')
